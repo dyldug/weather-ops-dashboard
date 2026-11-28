@@ -1,54 +1,43 @@
-<script setup>
-import { ref } from 'vue'
-
-const query = ref('Tel Aviv')
-const activeCity = ref('Tel Aviv')
-
-const weather = {
-  temperature: 22,
-  condition: 'Clear sky',
-  windSpeed: 14,
-  humidity: 62,
-}
-
-function searchWeather() {
-  const city = query.value.trim()
-
-  if (city) {
-    activeCity.value = city
-  }
-}
-</script>
-
 <template>
-  <main>
-    <header>
+  <main class="dashboard">
+    <header class="page-header">
       <p class="eyebrow">Weather Ops Dashboard</p>
       <h1>Local weather overview</h1>
-      <p>Our first Vue screen. Weather values are mock data for now.</p>
+      <p class="subtitle">
+        A Vue dashboard that will grow into a containerized, monitored platform.
+      </p>
     </header>
 
-    <form @submit.prevent="searchWeather">
-      <label for="city">City</label>
+    <form class="city-search" @submit.prevent>
+      <label for="city">Search for a city</label>
+
       <div class="search-row">
-        <input id="city" v-model="query" placeholder="Enter a city" />
+        <input
+          id="city"
+          type="text"
+          placeholder="For example: Tel Aviv"
+        />
         <button type="submit">Check weather</button>
       </div>
     </form>
 
-    <section class="weather-card" aria-live="polite">
-      <p class="city">{{ activeCity }}</p>
-      <p class="temperature">{{ weather.temperature }}°C</p>
-      <p>{{ weather.condition }}</p>
+    <section class="weather-card" aria-label="Current weather for Tel Aviv">
+      <p class="city">Tel Aviv, Israel</p>
+      <p class="temperature">22°C</p>
+      <p class="condition">Clear sky</p>
 
-      <dl>
+      <dl class="weather-details">
         <div>
           <dt>Wind</dt>
-          <dd>{{ weather.windSpeed }} km/h</dd>
+          <dd>14 km/h</dd>
         </div>
         <div>
           <dt>Humidity</dt>
-          <dd>{{ weather.humidity }}%</dd>
+          <dd>62%</dd>
+        </div>
+        <div>
+          <dt>Updated</dt>
+          <dd>Mock data</dd>
         </div>
       </dl>
     </section>

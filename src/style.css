@@ -1,6 +1,6 @@
 :root {
   font-family: Inter, system-ui, sans-serif;
-  color: #e5e7eb;
+  color: #e2e8f0;
   background: #0f172a;
   line-height: 1.5;
 }
@@ -13,10 +13,14 @@ body {
   margin: 0;
 }
 
-main {
-  width: min(720px, calc(100% - 2rem));
+.dashboard {
+  width: min(760px, calc(100% - 2rem));
   margin: 0 auto;
   padding: 5rem 0;
+}
+
+.page-header {
+  margin-bottom: 3rem;
 }
 
 .eyebrow {
@@ -30,10 +34,17 @@ main {
 
 h1 {
   margin: 0.5rem 0;
+  font-size: clamp(2.25rem, 7vw, 4rem);
 }
 
-form {
-  margin: 2.5rem 0;
+.subtitle {
+  max-width: 600px;
+  color: #94a3b8;
+  font-size: 1.1rem;
+}
+
+.city-search {
+  margin-bottom: 2rem;
 }
 
 label {
@@ -75,7 +86,8 @@ button {
 }
 
 .city,
-.temperature {
+.temperature,
+.condition {
   margin: 0;
 }
 
@@ -88,17 +100,22 @@ button {
   font-weight: 700;
 }
 
-dl {
+.condition {
+  color: #cbd5e1;
+}
+
+.weather-details {
   display: flex;
-  gap: 3rem;
+  flex-wrap: wrap;
+  gap: 2rem;
   margin: 2rem 0 0;
 }
 
-dt {
+.weather-details dt {
   color: #94a3b8;
 }
 
-dd {
+.weather-details dd {
   margin: 0.25rem 0 0;
   font-weight: 700;
 }
