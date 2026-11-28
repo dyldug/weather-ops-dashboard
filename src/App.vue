@@ -1,3 +1,18 @@
+<script setup>
+import { ref } from 'vue'
+
+const query = ref('')
+const activeCity = ref('Tel Aviv')
+
+function searchWeather() {
+  const city = query.value.trim()
+
+  if (city) {
+    activeCity.value = city
+  }
+}
+</script>
+
 <template>
   <main class="dashboard">
     <header class="page-header">
@@ -8,12 +23,13 @@
       </p>
     </header>
 
-    <form class="city-search" @submit.prevent>
+    <form class="city-search" @submit.prevent="searchWeather">
       <label for="city">Search for a city</label>
 
       <div class="search-row">
         <input
           id="city"
+          v-model="query"
           type="text"
           placeholder="For example: Tel Aviv"
         />
@@ -22,7 +38,7 @@
     </form>
 
     <section class="weather-card" aria-label="Current weather for Tel Aviv">
-      <p class="city">Tel Aviv, Israel</p>
+      <p class="city">{{ activeCity }}</p>
       <p class="temperature">22°C</p>
       <p class="condition">Clear sky</p>
 
