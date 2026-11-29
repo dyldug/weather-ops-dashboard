@@ -3,13 +3,18 @@ import { ref } from 'vue'
 
 const query = ref('')
 const activeCity = ref('Tel Aviv')
+const errorMessage = ref('')
 
 function searchWeather() {
   const city = query.value.trim()
 
-  if (city) {
-    activeCity.value = city
+  if (!city) {
+    errorMessage.value = 'Enter a city before checking the weather.'
+    return
   }
+
+  errorMessage.value = ''
+  activeCity.value = city
 }
 </script>
 
