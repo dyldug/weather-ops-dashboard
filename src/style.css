@@ -124,3 +124,12 @@ button {
   color: #fca5a5;
   font-weight: 700;
 }
+button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.loading-message {
+  margin: 0.75rem 0 0;
+  color: #7dd3fc;
+}

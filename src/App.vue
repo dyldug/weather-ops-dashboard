@@ -4,8 +4,9 @@ import { ref } from 'vue'
 const query = ref('')
 const activeCity = ref('Tel Aviv')
 const errorMessage = ref('')
+const isLoading = ref(false)
 
-function searchWeather() {
+async function searchWeather() {
   const city = query.value.trim()
 
   if (!city) {
@@ -14,7 +15,12 @@ function searchWeather() {
   }
 
   errorMessage.value = ''
+  isLoading.value = true
+
+  await new Promise((resolve) => setTimeout(resolve, 800))
+
   activeCity.value = city
+  isLoading.value = false
 }
 </script>
 
@@ -38,10 +44,15 @@ function searchWeather() {
           type="text"
           placeholder="For example: Tel Aviv"
         />
-        <button type="submit">Check weather</button>
+        <button type="submit" :disabled="isLoading">
+         {{ isLoading ? 'Loading…' : 'Check weather' }}
+        </button>
       </div>
       <p v-if="errorMessage" class="form-error" role="alert">
         {{ errorMessage }}
+      </p>
+      <p v-if="isLoading" class="loading-message" role="status">
+       Loading mock weather for {{ query }}…
       </p>
     </form>
 
