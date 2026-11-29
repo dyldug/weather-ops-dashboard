@@ -25,3 +25,29 @@ Install dependencies:
 
 ```bash
 npm install
+
+
+## Run the backend locally
+
+Create and activate the Python virtual environment the first time:
+
+```bash
+python3 -m venv backend/.venv
+source backend/.venv/bin/activate
+
+## Install backend dependencies:
+
+pip install -r backend/requirements.txt
+
+## Start the FastAPI development server:
+
+fastapi dev backend/main.py --port 8000
+
+Useful backend URLs:
+- Health check: http://127.0.0.1:8000/health
+- API documentation: http://127.0.0.1:8000/docs
+- Weather endpoint: http://127.0.0.1:8000/api/weather?city=Ashdod
+Frontend configuration
+Create .env.local from the safe example:
+
+cp .env.example .env.local
