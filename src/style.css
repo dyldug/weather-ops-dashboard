@@ -133,3 +133,6 @@ button:disabled {
   margin: 0.75rem 0 0;
   color: #7dd3fc;
 }
+.empty-state {
+  color: #94a3b8;
+}

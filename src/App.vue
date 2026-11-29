@@ -1,10 +1,38 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 
-const query = ref('')
-const activeCity = ref('Tel Aviv')
+const API_BASE_URL = 'http://127.0.0.1:8000'
+
+const query = ref('Ashdod')
+const weather = ref(null)
 const errorMessage = ref('')
 const isLoading = ref(false)
+
+function weatherCondition(code) {
+  const conditions = {
+    0: 'Clear sky',
+    1: 'Mainly clear',
+    2: 'Partly cloudy',
+    3: 'Overcast',
+    45: 'Fog',
+    48: 'Rime fog',
+    51: 'Light drizzle',
+    53: 'Moderate drizzle',
+    55: 'Heavy drizzle',
+    61: 'Slight rain',
+    63: 'Moderate rain',
+    65: 'Heavy rain',
+    71: 'Slight snow',
+    73: 'Moderate snow',
+    75: 'Heavy snow',
+    80: 'Rain showers',
+    81: 'Moderate rain showers',
+    82: 'Violent rain showers',
+    95: 'Thunderstorm',
+  }
+
+  return conditions[code] ?? 'Unknown conditions'
+}
 
 async function searchWeather() {
   const city = query.value.trim()
@@ -18,19 +46,26 @@ async function searchWeather() {
   isLoading.value = true
 
   try {
-    await new Promise((resolve) => setTimeout(resolve, 800))
+    const response = await fetch(
+      `${API_BASE_URL}/api/weather?city=${encodeURIComponent(city)}`,
+    )
+    const data = await response.json()
 
-    if (city.toLowerCase() === 'error') {
-      throw new Error('Mock weather service is unavailable. Please try again.')
+    if (!response.ok) {
+      throw new Error(data.detail || 'Unable to load weather data.')
     }
 
-    activeCity.value = city
+    weather.value = data
   } catch (error) {
     errorMessage.value = error.message
   } finally {
     isLoading.value = false
   }
 }
+
+onMounted(() => {
+  searchWeather()
+})
 </script>
 
 <template>
@@ -39,7 +74,7 @@ async function searchWeather() {
       <p class="eyebrow">Weather Ops Dashboard</p>
       <h1>Local weather overview</h1>
       <p class="subtitle">
-        A Vue dashboard that will grow into a containerized, monitored platform.
+        Vue frontend connected to a FastAPI weather service.
       </p>
     </header>
 
@@ -51,39 +86,64 @@ async function searchWeather() {
           id="city"
           v-model="query"
           type="text"
-          placeholder="For example: Tel Aviv"
+          placeholder="For example: Ashdod"
+          :disabled="isLoading"
         />
         <button type="submit" :disabled="isLoading">
-         {{ isLoading ? 'Loading…' : 'Check weather' }}
+          {{ isLoading ? 'Loading…' : 'Check weather' }}
         </button>
       </div>
+
       <p v-if="errorMessage" class="form-error" role="alert">
         {{ errorMessage }}
       </p>
+
       <p v-if="isLoading" class="loading-message" role="status">
-       Loading mock weather for {{ query }}…
+        Loading weather for {{ query }}…
       </p>
     </form>
 
-    <section class="weather-card" aria-label="Current weather for Tel Aviv">
-      <p class="city">{{ activeCity }}</p>
-      <p class="temperature">22°C</p>
-      <p class="condition">Clear sky</p>
+    <section v-if="weather" class="weather-card" aria-live="polite">
+      <p class="city">
+        {{ weather.location.name }}
+        <span v-if="weather.location.country">
+          , {{ weather.location.country }}
+        </span>
+      </p>
+
+      <p class="temperature">
+        {{ Math.round(weather.current.temperature_c) }}°C
+      </p>
+
+      <p class="condition">
+        {{ weatherCondition(weather.current.weather_code) }}
+      </p>
 
       <dl class="weather-details">
         <div>
-          <dt>Wind</dt>
-          <dd>14 km/h</dd>
-        </div>
-        <div>
           <dt>Humidity</dt>
-          <dd>62%</dd>
+          <dd>{{ weather.current.humidity_percent }}%</dd>
         </div>
         <div>
-          <dt>Updated</dt>
-          <dd>Mock data</dd>
+          <dt>Wind</dt>
+          <dd>{{ weather.current.wind_speed_kmh }} km/h</dd>
+        </div>
+        <div>
+          <dt>High / Low</dt>
+          <dd>
+            {{ Math.round(weather.today.temperature_high_c) }}° /
+            {{ Math.round(weather.today.temperature_low_c) }}°
+          </dd>
+        </div>
+        <div>
+          <dt>Local time</dt>
+          <dd>{{ weather.current.local_time.replace('T', ' ') }}</dd>
         </div>
       </dl>
     </section>
+
+    <p v-else-if="!isLoading && !errorMessage" class="empty-state">
+      Search for a city to load current weather.
+    </p>
   </main>
 </template>
