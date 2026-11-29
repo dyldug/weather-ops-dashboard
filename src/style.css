@@ -119,3 +119,8 @@ button {
   margin: 0.25rem 0 0;
   font-weight: 700;
 }
+.form-error {
+  margin: 0.75rem 0 0;
+  color: #fca5a5;
+  font-weight: 700;
+}

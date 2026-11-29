@@ -40,6 +40,9 @@ function searchWeather() {
         />
         <button type="submit">Check weather</button>
       </div>
+      <p v-if="errorMessage" class="form-error" role="alert">
+        {{ errorMessage }}
+      </p>
     </form>
 
     <section class="weather-card" aria-label="Current weather for Tel Aviv">
