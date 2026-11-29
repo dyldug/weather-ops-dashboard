@@ -1,5 +1,27 @@
-# Vue 3 + Vite
+# Weather Ops Dashboard
 
-This template should help get you started developing with Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+A weather dashboard that starts as a Vue frontend and will evolve into a containerized, monitored DevOps project.
 
-Learn more about IDE Support for Vue in the [Vue Docs Scaling up Guide](https://vuejs.org/guide/scaling-up/tooling.html#ide-support).
+## Current phase
+
+Phase 1 is complete: the application uses mock weather data to practice Vue state, form handling, validation, loading, and error states.
+
+## Current features
+
+- Search for a city
+- Client-side validation for an empty search
+- Simulated loading state
+- Simulated error state when searching for `error`
+- Mock temperature, weather condition, wind, and humidity data
+
+## Run locally
+
+Requirements:
+
+- Node.js
+- npm
+
+Install dependencies:
+
+```bash
+npm install
