@@ -17,10 +17,19 @@ async function searchWeather() {
   errorMessage.value = ''
   isLoading.value = true
 
-  await new Promise((resolve) => setTimeout(resolve, 800))
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 800))
 
-  activeCity.value = city
-  isLoading.value = false
+    if (city.toLowerCase() === 'error') {
+      throw new Error('Mock weather service is unavailable. Please try again.')
+    }
+
+    activeCity.value = city
+  } catch (error) {
+    errorMessage.value = error.message
+  } finally {
+    isLoading.value = false
+  }
 }
 </script>
 
