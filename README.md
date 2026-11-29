@@ -34,14 +34,20 @@ Create and activate the Python virtual environment the first time:
 ```bash
 python3 -m venv backend/.venv
 source backend/.venv/bin/activate
+```
 
 ## Install backend dependencies:
 
+```bash
 pip install -r backend/requirements.txt
+```
 
 ## Start the FastAPI development server:
 
+```bash
 fastapi dev backend/main.py --port 8000
+```
+
 
 Useful backend URLs:
 - Health check: http://127.0.0.1:8000/health
@@ -50,4 +56,12 @@ Useful backend URLs:
 Frontend configuration
 Create .env.local from the safe example:
 
+```bash
 cp .env.example .env.local
+```
+
+VITE_API_BASE_URL tells Vue where the FastAPI backend is running.
+Do not commit .env.local. It is local machine configuration.
+Run tests
+With the virtual environment activated:
+
