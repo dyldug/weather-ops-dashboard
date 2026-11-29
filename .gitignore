@@ -26,3 +26,4 @@ dist-ssr
 backend/.venv/
 # Python bytecode cache
 __pycache__/
+.env.local
