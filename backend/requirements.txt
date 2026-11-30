@@ -1,4 +1,5 @@
 agent-detector==2.0.0
+alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
@@ -22,6 +23,7 @@ httpx2==2.16.2
 idna==3.20
 iniconfig==2.3.1
 Jinja2==3.1.6
+Mako==1.4.3
 markdown-it-py==4.3.0
 MarkupSafe==3.0.4
 mdurl==0.1.2
@@ -36,6 +38,8 @@ opentelemetry-semantic-conventions==0.66b2
 packaging==26.4
 pluggy==1.7.0
 protobuf==7.36.2
+psycopg==3.3.9
+psycopg-binary==3.3.9
 pydantic==2.14.4
 pydantic-extra-types==2.11.1
 pydantic-settings==2.16.3
@@ -51,6 +55,7 @@ rich-toolkit==0.20.6
 rignore==0.8.1
 sentry-sdk==3.0.1
 shellingham==1.5.4
+SQLAlchemy==2.1.9
 starlette==1.10.0
 truststore==0.10.5
 typer==0.29.3
