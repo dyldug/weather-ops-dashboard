@@ -6,7 +6,7 @@ A weather dashboard that starts as a Vue frontend and will evolve into a contain
 
 Phase 1 is complete: The application uses mock weather data to practice Vue state, form handling, validation, loading, and error states.
 
-Phase 1 is complete: The application now uses Open-Meteo API to send back real time data, via the backend that is built upon Python with FastAPI.
+Phase 2 is complete: The application now uses Open-Meteo API to send back real time data, via the backend that is built upon Python with FastAPI.
 
 ## Current features
 

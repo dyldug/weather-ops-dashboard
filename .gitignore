@@ -26,4 +26,8 @@ dist-ssr
 backend/.venv/
 # Python bytecode cache
 __pycache__/
-.env.local
+# Local environment files may contain secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
