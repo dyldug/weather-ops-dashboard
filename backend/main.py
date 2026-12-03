@@ -1,11 +1,11 @@
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from backend.locations import router as locations_router
+from backend.locations import resolve_saved_location, router as locations_router
 
-app = FastAPI(  
+app = FastAPI(
     title="Weather Ops API",
     version="0.2.0",
 )
@@ -32,29 +32,33 @@ async def health_check() -> dict[str, str]:
 @app.get("/api/weather")
 async def get_weather(
     city: str = Query(min_length=1, max_length=100),
+    saved_location: dict[str, Any] | None = Depends(resolve_saved_location),
 ) -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
-            geocoding_response = await client.get(
-                GEOCODING_URL,
-                params={
-                    "name": city,
-                    "count": 1,
-                    "language": "en",
-                    "format": "json",
-                },
-            )
-            geocoding_response.raise_for_status()
-
-            locations = geocoding_response.json().get("results", [])
-
-            if not locations:
-                raise HTTPException(
-                    status_code=404,
-                    detail=f"No location found for '{city}'.",
+            if saved_location is not None:
+                location = saved_location
+            else:
+                geocoding_response = await client.get(
+                    GEOCODING_URL,
+                    params={
+                        "name": city,
+                        "count": 1,
+                        "language": "en",
+                        "format": "json",
+                    },
                 )
+                geocoding_response.raise_for_status()
 
-            location = locations[0]
+                locations = geocoding_response.json().get("results", [])
+
+                if not locations:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"No location found for '{city}'.",
+                    )
+
+                location = locations[0]
 
             forecast_response = await client.get(
                 FORECAST_URL,

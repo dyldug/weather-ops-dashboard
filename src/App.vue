@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL
 
@@ -7,6 +7,14 @@ const query = ref('Ashdod')
 const weather = ref(null)
 const errorMessage = ref('')
 const isLoading = ref(false)
+const savedLocations = ref([])
+const locationsError = ref('')
+const locationsLoading = ref(false)
+const locationsBusy = ref(false)
+const alreadySaved = computed(() => weather.value && savedLocations.value.some(
+  location => location.latitude === weather.value.location.latitude &&
+    location.longitude === weather.value.location.longitude,
+))
 
 function weatherCondition(code) {
   const conditions = {
@@ -34,7 +42,7 @@ function weatherCondition(code) {
   return conditions[code] ?? 'Unknown conditions'
 }
 
-async function searchWeather() {
+async function searchWeather(savedLocation = null) {
   const city = query.value.trim()
 
   if (!city) {
@@ -46,9 +54,9 @@ async function searchWeather() {
   isLoading.value = true
 
   try {
-    const response = await fetch(
-      `${API_BASE_URL}/api/weather?city=${encodeURIComponent(city)}`,
-    )
+    const params = new URLSearchParams({ city })
+    if (savedLocation?.id) params.set('location_id', savedLocation.id)
+    const response = await fetch(`${API_BASE_URL}/api/weather?${params}`)
     const data = await response.json()
 
     if (!response.ok) {
@@ -63,8 +71,67 @@ async function searchWeather() {
   }
 }
 
+async function locationsRequest(path = '', options = {}) {
+  const response = await fetch(`${API_BASE_URL}/api/locations${path}`, options)
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(typeof body?.detail === 'string' ? body.detail : 'Saved location request failed.')
+  }
+  return response.status === 204 ? null : response.json()
+}
+
+async function loadSavedLocations() {
+  locationsLoading.value = true
+  locationsError.value = ''
+  try {
+    savedLocations.value = await locationsRequest()
+  } catch (error) {
+    locationsError.value = error.message
+  } finally {
+    locationsLoading.value = false
+  }
+}
+
+async function saveLocation() {
+  if (!weather.value || locationsBusy.value) return
+  locationsBusy.value = true
+  locationsError.value = ''
+  try {
+    const { name, country, latitude, longitude } = weather.value.location
+    const saved = await locationsRequest('', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, country, latitude, longitude }),
+    })
+    savedLocations.value.push(saved)
+  } catch (error) {
+    locationsError.value = error.message
+  } finally {
+    locationsBusy.value = false
+  }
+}
+
+async function removeLocation(id) {
+  locationsBusy.value = true
+  locationsError.value = ''
+  try {
+    await locationsRequest(`/${id}`, { method: 'DELETE' })
+    savedLocations.value = savedLocations.value.filter(location => location.id !== id)
+  } catch (error) {
+    locationsError.value = error.message
+  } finally {
+    locationsBusy.value = false
+  }
+}
+
+function selectLocation(location) {
+  query.value = location.name
+  searchWeather(location)
+}
+
 onMounted(() => {
   searchWeather()
+  loadSavedLocations()
 })
 </script>
 
@@ -78,7 +145,7 @@ onMounted(() => {
       </p>
     </header>
 
-    <form class="city-search" @submit.prevent="searchWeather">
+    <form class="city-search" @submit.prevent="searchWeather()">
       <label for="city">Search for a city</label>
 
       <div class="search-row">
@@ -119,6 +186,11 @@ onMounted(() => {
         {{ weatherCondition(weather.current.weather_code) }}
       </p>
 
+      <button class="save-location" type="button" @click="saveLocation"
+        :disabled="isLoading || locationsLoading || locationsBusy || alreadySaved">
+        {{ alreadySaved ? 'Location saved' : 'Save location' }}
+      </button>
+
       <dl class="weather-details">
         <div>
           <dt>Humidity</dt>
@@ -145,5 +217,25 @@ onMounted(() => {
     <p v-else-if="!isLoading && !errorMessage" class="empty-state">
       Search for a city to load current weather.
     </p>
+    <section class="saved-locations" aria-labelledby="saved-heading">
+      <h2 id="saved-heading">Saved locations</h2>
+      <p>Shared favorites, stored in PostgreSQL.</p>
+      <p v-if="locationsError" class="form-error" role="alert">{{ locationsError }}</p>
+      <button v-if="locationsError" type="button" @click="loadSavedLocations"
+        :disabled="locationsLoading || locationsBusy">Reload locations</button>
+      <p v-if="locationsLoading" role="status">Loading saved locations…</p>
+      <p v-else-if="!locationsError && !savedLocations.length">No saved locations yet.</p>
+      <ul v-if="savedLocations.length" class="locations-list">
+        <li v-for="location in savedLocations" :key="location.id">
+          <button type="button" @click="selectLocation(location)" :disabled="isLoading">
+            {{ location.name }}{{ location.country ? `, ${location.country}` : '' }}
+          </button>
+          <button type="button" class="remove-location" @click="removeLocation(location.id)"
+            :aria-label="`Remove ${location.name}`" :disabled="locationsBusy || locationsLoading">
+            Remove
+          </button>
+        </li>
+      </ul>
+    </section>
   </main>
 </template>

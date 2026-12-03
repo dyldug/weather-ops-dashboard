@@ -136,3 +136,9 @@ button:disabled {
 .empty-state {
   color: #94a3b8;
 }
+.save-location { margin-top: 1rem; }
+.saved-locations { margin-top: 2rem; }
+.locations-list { list-style: none; padding: 0; }
+.locations-list li { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.75rem 0; }
+.remove-location { color: #fecaca; background: #334155; }
+button:focus-visible { outline: 3px solid #f8fafc; outline-offset: 3px; }

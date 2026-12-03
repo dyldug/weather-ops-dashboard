@@ -73,3 +73,17 @@ def delete_location(location_id: int, db: Database):
     db.delete(saved)
     db.commit()
     return Response(status_code=204)
+
+
+def resolve_saved_location(db: Database, location_id: int | None = None):
+    if location_id is None:
+        return None
+    saved = db.get(SavedLocation, location_id)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Saved location not found.")
+    return {
+        "name": saved.name,
+        "country": saved.country,
+        "latitude": saved.latitude,
+        "longitude": saved.longitude,
+    }
