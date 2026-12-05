@@ -8,7 +8,15 @@ Weather comes from Open-Meteo; no weather API key is required.
 Saved locations: create, list, remove, and select a city for fresh weather.
 Favorites are shared across visitors; there are no user accounts yet.
 Saved cities use stored coordinates instead of repeating city-name geocoding.
-Search history is the next database milestone.
+
+Successful weather lookups are recorded in PostgreSQL, including repeated
+searches, saved-location selections, and the automatic startup lookup.
+History stores resolved names and coordinates independently of favorites,
+so removing a favorite preserves its history. Failed lookups are not recorded.
+There is currently no history API or UI.
+
+History tests cover repeated successful lookups, persistence after favorite
+deletion, and no history writes for unknown cities or provider failures.
 
 ## Local setup
 

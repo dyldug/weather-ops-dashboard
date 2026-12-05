@@ -5,6 +5,11 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from backend.locations import resolve_saved_location, router as locations_router
 
+from sqlalchemy.orm import Session
+
+from backend.database import get_db
+from backend.models import SearchHistory
+
 app = FastAPI(
     title="Weather Ops API",
     version="0.2.0",
@@ -33,6 +38,7 @@ async def health_check() -> dict[str, str]:
 async def get_weather(
     city: str = Query(min_length=1, max_length=100),
     saved_location: dict[str, Any] | None = Depends(resolve_saved_location),
+    db: Session = Depends(get_db)
 ) -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
@@ -93,7 +99,7 @@ async def get_weather(
             detail="Weather provider returned no current weather.",
         )
 
-    return {
+    result = {
         "location": {
             "name": location["name"],
             "country": location.get("country"),
@@ -114,3 +120,14 @@ async def get_weather(
             "temperature_low_c": daily["temperature_2m_min"][0],
         },
     }
+
+    history = SearchHistory(
+        name=location["name"],
+        country=location.get("country"),
+        latitude=location["latitude"],
+        longitude=location["longitude"],
+    )
+    db.add(history)
+    db.commit()
+
+    return result
