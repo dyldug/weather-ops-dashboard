@@ -41,6 +41,7 @@ class SavedLocation(Base):
         server_default=func.now(),
     )
 
+
 class SearchHistory(Base):
     __tablename__ = "search_history"
     __table_args__ = (

@@ -3,11 +3,11 @@ from typing import Any
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from backend.locations import resolve_saved_location, router as locations_router
-
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
+from backend.locations import resolve_saved_location
+from backend.locations import router as locations_router
 from backend.models import SearchHistory
 
 app = FastAPI(
@@ -34,11 +34,12 @@ FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 async def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
+
 @app.get("/api/weather")
 async def get_weather(
     city: str = Query(min_length=1, max_length=100),
     saved_location: dict[str, Any] | None = Depends(resolve_saved_location),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:

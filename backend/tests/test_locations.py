@@ -1,15 +1,14 @@
 """PostgreSQL integration tests; enable with RUN_DB_TESTS=1 after migrations."""
+
 import os
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.database import engine, get_db
 from backend.main import app
-
-from sqlalchemy import select
-
 from backend.models import SearchHistory
 
 pytestmark = pytest.mark.skipif(
@@ -41,6 +40,7 @@ def client(db_session):
     finally:
         app.dependency_overrides.pop(get_db, None)
 
+
 def test_saved_location_lifecycle(client):
     before = client.get("/api/locations").json()
     payload = {
@@ -66,9 +66,14 @@ def test_saved_location_lifecycle(client):
     assert client.get("/api/locations").json() == before
 
 
-@pytest.mark.parametrize("changes", [
-    {"name": "   "}, {"latitude": 91}, {"longitude": -181},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"name": "   "},
+        {"latitude": 91},
+        {"longitude": -181},
+    ],
+)
 def test_invalid_location(client, changes):
     payload = {"name": "City", "latitude": 10, "longitude": 20, **changes}
     assert client.post("/api/locations", json=payload).status_code == 422
@@ -77,11 +82,14 @@ def test_invalid_location(client, changes):
 def test_saved_coordinates_skip_geocoding(client, monkeypatch, db_session):
     import httpx
 
-    response = client.post("/api/locations", json={
-        "name": "Test City",
-        "latitude": -88.123456789,
-        "longitude": -178.987654321,
-    })
+    response = client.post(
+        "/api/locations",
+        json={
+            "name": "Test City",
+            "latitude": -88.123456789,
+            "longitude": -178.987654321,
+        },
+    )
     assert response.status_code == 201
     saved = response.json()
     calls = []
@@ -110,10 +118,13 @@ def test_saved_coordinates_skip_geocoding(client, monkeypatch, db_session):
 
     monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
 
-    response = client.get("/api/weather", params={
-        "city": "Test City",
-        "location_id": saved["id"],
-    })
+    response = client.get(
+        "/api/weather",
+        params={
+            "city": "Test City",
+            "location_id": saved["id"],
+        },
+    )
     assert response.status_code == 200
     assert len(calls) == 1
     assert calls[0][1]["latitude"] == saved["latitude"]
@@ -128,10 +139,13 @@ def test_saved_coordinates_skip_geocoding(client, monkeypatch, db_session):
     assert first.longitude == saved["longitude"]
     assert first.searched_at is not None
 
-    response = client.get("/api/weather", params={
-        "city": "Test City",
-        "location_id": saved["id"],
-    })
+    response = client.get(
+        "/api/weather",
+        params={
+            "city": "Test City",
+            "location_id": saved["id"],
+        },
+    )
     assert response.status_code == 200
 
     second = db_session.scalars(
@@ -148,11 +162,14 @@ def test_saved_coordinates_skip_geocoding(client, monkeypatch, db_session):
 
 def test_cors_allows_writes(client):
     for method in ["POST", "DELETE"]:
-        response = client.options("/api/locations", headers={
-            "Origin": "http://localhost:5173",
-            "Access-Control-Request-Method": method,
-            "Access-Control-Request-Headers": "content-type",
-        })
+        response = client.options(
+            "/api/locations",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": method,
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
         assert response.status_code == 200
 
 
@@ -164,14 +181,18 @@ def test_cors_allows_writes(client):
     ],
 )
 def test_failed_lookup_does_not_record_history(
-    client, monkeypatch, db_session,
-    provider_status, provider_body, expected_status,
+    client,
+    monkeypatch,
+    db_session,
+    provider_status,
+    provider_body,
+    expected_status,
 ):
     import httpx
 
-    before = list(db_session.scalars(
-        select(SearchHistory.id).order_by(SearchHistory.id)
-    ))
+    before = list(
+        db_session.scalars(select(SearchHistory.id).order_by(SearchHistory.id))
+    )
 
     async def fake_get(self, url, **kwargs):
         return httpx.Response(
@@ -183,11 +204,12 @@ def test_failed_lookup_does_not_record_history(
     monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
 
     response = client.get(
-        "/api/weather", params={"city": "Unknown Test City"},
+        "/api/weather",
+        params={"city": "Unknown Test City"},
     )
     assert response.status_code == expected_status
 
-    after = list(db_session.scalars(
-        select(SearchHistory.id).order_by(SearchHistory.id)
-    ))
+    after = list(
+        db_session.scalars(select(SearchHistory.id).order_by(SearchHistory.id))
+    )
     assert after == before
