@@ -11,10 +11,15 @@ const savedLocations = ref([])
 const locationsError = ref('')
 const locationsLoading = ref(false)
 const locationsBusy = ref(false)
-const alreadySaved = computed(() => weather.value && savedLocations.value.some(
-  location => location.latitude === weather.value.location.latitude &&
-    location.longitude === weather.value.location.longitude,
-))
+const alreadySaved = computed(
+  () =>
+    weather.value &&
+    savedLocations.value.some(
+      (location) =>
+        location.latitude === weather.value.location.latitude &&
+        location.longitude === weather.value.location.longitude,
+    ),
+)
 
 function weatherCondition(code) {
   const conditions = {
@@ -75,7 +80,11 @@ async function locationsRequest(path = '', options = {}) {
   const response = await fetch(`${API_BASE_URL}/api/locations${path}`, options)
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new Error(typeof body?.detail === 'string' ? body.detail : 'Saved location request failed.')
+    throw new Error(
+      typeof body?.detail === 'string'
+        ? body.detail
+        : 'Saved location request failed.',
+    )
   }
   return response.status === 204 ? null : response.json()
 }
@@ -116,7 +125,9 @@ async function removeLocation(id) {
   locationsError.value = ''
   try {
     await locationsRequest(`/${id}`, { method: 'DELETE' })
-    savedLocations.value = savedLocations.value.filter(location => location.id !== id)
+    savedLocations.value = savedLocations.value.filter(
+      (location) => location.id !== id,
+    )
   } catch (error) {
     locationsError.value = error.message
   } finally {
@@ -186,8 +197,14 @@ onMounted(() => {
         {{ weatherCondition(weather.current.weather_code) }}
       </p>
 
-      <button class="save-location" type="button" @click="saveLocation"
-        :disabled="isLoading || locationsLoading || locationsBusy || alreadySaved">
+      <button
+        class="save-location"
+        type="button"
+        @click="saveLocation"
+        :disabled="
+          isLoading || locationsLoading || locationsBusy || alreadySaved
+        "
+      >
         {{ alreadySaved ? 'Location saved' : 'Save location' }}
       </button>
 
@@ -220,18 +237,38 @@ onMounted(() => {
     <section class="saved-locations" aria-labelledby="saved-heading">
       <h2 id="saved-heading">Saved locations</h2>
       <p>Shared favorites, stored in PostgreSQL.</p>
-      <p v-if="locationsError" class="form-error" role="alert">{{ locationsError }}</p>
-      <button v-if="locationsError" type="button" @click="loadSavedLocations"
-        :disabled="locationsLoading || locationsBusy">Reload locations</button>
+      <p v-if="locationsError" class="form-error" role="alert">
+        {{ locationsError }}
+      </p>
+      <button
+        v-if="locationsError"
+        type="button"
+        @click="loadSavedLocations"
+        :disabled="locationsLoading || locationsBusy"
+      >
+        Reload locations
+      </button>
       <p v-if="locationsLoading" role="status">Loading saved locations…</p>
-      <p v-else-if="!locationsError && !savedLocations.length">No saved locations yet.</p>
+      <p v-else-if="!locationsError && !savedLocations.length">
+        No saved locations yet.
+      </p>
       <ul v-if="savedLocations.length" class="locations-list">
         <li v-for="location in savedLocations" :key="location.id">
-          <button type="button" @click="selectLocation(location)" :disabled="isLoading">
-            {{ location.name }}{{ location.country ? `, ${location.country}` : '' }}
+          <button
+            type="button"
+            @click="selectLocation(location)"
+            :disabled="isLoading"
+          >
+            {{ location.name
+            }}{{ location.country ? `, ${location.country}` : '' }}
           </button>
-          <button type="button" class="remove-location" @click="removeLocation(location.id)"
-            :aria-label="`Remove ${location.name}`" :disabled="locationsBusy || locationsLoading">
+          <button
+            type="button"
+            class="remove-location"
+            @click="removeLocation(location.id)"
+            :aria-label="`Remove ${location.name}`"
+            :disabled="locationsBusy || locationsLoading"
+          >
             Remove
           </button>
         </li>
