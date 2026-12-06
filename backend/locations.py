@@ -35,9 +35,7 @@ class LocationRead(LocationCreate):
 
 @router.get("", response_model=list[LocationRead])
 def list_locations(db: Database):
-    return db.scalars(
-        select(SavedLocation).order_by(SavedLocation.id)
-    ).all()
+    return db.scalars(select(SavedLocation).order_by(SavedLocation.id)).all()
 
 
 @router.post("", response_model=LocationRead, status_code=201)
