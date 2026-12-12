@@ -35,6 +35,7 @@ jobs:
             --platform linux/amd64,linux/arm64 \
             -f backend/Dockerfile \
             -t "ghcr.io/dyldug/weather-ops-backend:$GITHUB_SHA" \
+            -t "ghcr.io/dyldug/weather-ops-backend:latest" \
             --push .
 
       - name: Build and publish frontend
@@ -43,4 +44,5 @@ jobs:
             --platform linux/amd64,linux/arm64 \
             -f Dockerfile.frontend \
             -t "ghcr.io/dyldug/weather-ops-frontend:$GITHUB_SHA" \
+            -t "ghcr.io/dyldug/weather-ops-frontend:latest" \
             --push .

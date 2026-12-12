@@ -17,8 +17,8 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/dyldug/weather-ops-frontend:0d812d564dbf9a68d5b484bff3247d20156fa55c
-          imagePullPolicy: IfNotPresent
+          image: ghcr.io/dyldug/weather-ops-frontend:latest
+          imagePullPolicy: Always
           resources:
             requests:
               cpu: '100m'
