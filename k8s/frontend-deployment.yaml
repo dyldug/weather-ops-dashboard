@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+
+  template:
+    metadata:
+      labels:
+        app: frontend
+
+    spec:
+      containers:
+        - name: frontend
+          image: ghcr.io/dyldug/weather-ops-frontend:0d812d564dbf9a68d5b484bff3247d20156fa55c
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: '100m'
+              memory: '64Mi'
+            limits:
+              memory: '128Mi'
+              cpu: '500m'
+
+          ports:
+            - containerPort: 80

@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: weather-ops-backend:local
+          image: ghcr.io/dyldug/weather-ops-backend:0d812d564dbf9a68d5b484bff3247d20156fa55c
           imagePullPolicy: IfNotPresent
           resources:
             requests:
