@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: backend
-  
+
 spec:
   replicas: 1
   selector:
@@ -16,21 +16,21 @@ spec:
 
     spec:
       containers:
-      - name: backend
-        image: weather-ops-backend:local
-        imagePullPolicy: IfNotPresent
-        resources:
-          requests:
-            cpu: "100m"
-            memory: "64Mi"
-          limits:
-            memory: "128Mi"
-            cpu: "500m"
+        - name: backend
+          image: weather-ops-backend:local
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: '100m'
+              memory: '64Mi'
+            limits:
+              memory: '128Mi'
+              cpu: '500m'
 
-        envFrom:
-          - configMapRef:
-              name: backend-config
-          - secretRef:
-              name: database-credentials
-        ports:
-        - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - secretRef:
+                name: database-credentials
+          ports:
+            - containerPort: 8000

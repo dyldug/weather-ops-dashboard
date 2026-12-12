@@ -118,5 +118,3 @@ jobs:
 
       - name: Build frontend image
         run: docker build -f Dockerfile.frontend -t weather-ops-frontend:ci .
-    
-  

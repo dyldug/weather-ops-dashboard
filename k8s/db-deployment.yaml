@@ -18,32 +18,32 @@ spec:
         app: db
 
     spec:
-      volumes: 
+      volumes:
         - name: postgres-storage
-          persistentVolumeClaim: 
+          persistentVolumeClaim:
             claimName: postgres-data
 
       containers:
-      - name: db
-        image: postgres:18.7
-        envFrom:
-          - secretRef:
-              name: database-credentials
+        - name: db
+          image: postgres:18.7
+          envFrom:
+            - secretRef:
+                name: database-credentials
 
-        env:
-          - name: POSTGRES_DB
-            value: "weather"
-        resources:
-          requests:
-            cpu: "100m"
-            memory: "64Mi"
-          limits:
-            memory: "128Mi"
-            cpu: "500m"
+          env:
+            - name: POSTGRES_DB
+              value: 'weather'
+          resources:
+            requests:
+              cpu: '100m'
+              memory: '64Mi'
+            limits:
+              memory: '128Mi'
+              cpu: '500m'
 
-        volumeMounts:
-          - name: postgres-storage
-            mountPath: /var/lib/postgresql
+          volumeMounts:
+            - name: postgres-storage
+              mountPath: /var/lib/postgresql
 
-        ports:
-        - containerPort: 5432
+          ports:
+            - containerPort: 5432
