@@ -18,7 +18,7 @@ spec:
       containers:
       - name: backend
         image: weather-ops-backend:local
-        imagePullPolicy: Never
+        imagePullPolicy: IfNotPresent
         resources:
           requests:
             cpu: "100m"
