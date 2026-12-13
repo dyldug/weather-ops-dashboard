@@ -31,7 +31,7 @@ jobs:
 
       - name: Build and publish backend
         run: |
-          docker buildx build \
+          docker buildx build --pull \
             --platform linux/amd64,linux/arm64 \
             -f backend/Dockerfile \
             -t "ghcr.io/dyldug/weather-ops-backend:$GITHUB_SHA" \
@@ -40,7 +40,7 @@ jobs:
 
       - name: Build and publish frontend
         run: |
-          docker buildx build \
+          docker buildx build --pull \
             --platform linux/amd64,linux/arm64 \
             -f Dockerfile.frontend \
             -t "ghcr.io/dyldug/weather-ops-frontend:$GITHUB_SHA" \
