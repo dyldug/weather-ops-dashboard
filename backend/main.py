@@ -3,6 +3,7 @@ from typing import Any
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
@@ -14,6 +15,11 @@ app = FastAPI(
     title="Weather Ops API",
     version="0.2.0",
 )
+
+instrumentator = Instrumentator(excluded_handlers=["/health", "/metrics"])
+
+instrumentator.instrument(app)
+instrumentator.expose(app)
 
 app.include_router(locations_router)
 
