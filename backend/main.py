@@ -75,6 +75,17 @@ async def get_weather(
                         detail=f"No location found for '{city}'.",
                     )
 
+                if (
+                    not isinstance(locations, list)
+                    or not isinstance(locations[0], dict)
+                    or not all(
+                        key in locations[0] for key in ("name", "latitude", "longitude")
+                    )
+                ):
+                    raise HTTPException(
+                        status_code=502,
+                        detail="Weather provider returned incomplete location data.",
+                    )
                 location = locations[0]
 
             forecast_data, forecast_stale = await provider_json(

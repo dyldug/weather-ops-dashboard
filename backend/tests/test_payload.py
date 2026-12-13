@@ -17,3 +17,16 @@ def test_incomplete_provider_payload_is_502(monkeypatch):
     with TestClient(app) as client:
         response = client.get("/api/weather?city=Test")
     assert response.status_code == 502
+
+
+def test_incomplete_geocoding_payload_is_502(monkeypatch):
+    async def fake_get(self, url, **kwargs):
+        return httpx.Response(
+            200,
+            request=httpx.Request("GET", url),
+            json={"results": [{"name": "Broken"}]},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    with TestClient(app) as client:
+        assert client.get("/api/weather?city=Test").status_code == 502
