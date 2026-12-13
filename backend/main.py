@@ -98,10 +98,11 @@ async def get_weather(
                         "temperature_2m,"
                         "relative_humidity_2m,"
                         "weather_code,"
-                        "wind_speed_10m"
+                        "wind_speed_10m,apparent_temperature,cloud_cover,is_day"
                     ),
-                    "daily": "temperature_2m_max,temperature_2m_min",
-                    "forecast_days": 1,
+                    "daily": "temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset,uv_index_max,precipitation_probability_max",
+                    "hourly": "temperature_2m,apparent_temperature,weather_code,cloud_cover,uv_index,precipitation_probability,is_day",
+                    "forecast_days": 7,
                     "timezone": "auto",
                 },
             )
@@ -136,6 +137,9 @@ async def get_weather(
                 "humidity_percent": current["relative_humidity_2m"],
                 "wind_speed_kmh": current["wind_speed_10m"],
                 "weather_code": current["weather_code"],
+                "feels_like_c": current.get("apparent_temperature"),
+                "cloud_cover_percent": current.get("cloud_cover"),
+                "is_day": current.get("is_day"),
             },
             "today": {
                 "date": daily["time"][0],
@@ -147,6 +151,48 @@ async def get_weather(
         raise HTTPException(
             status_code=502, detail="Weather provider returned incomplete data."
         ) from error
+
+    hourly = forecast_data.get("hourly", {})
+    result["hourly"] = [
+        {
+            "time": timestamp,
+            **{
+                field: hourly.get(source, [])[index]
+                if index < len(hourly.get(source, []))
+                else None
+                for field, source in {
+                    "temperature_c": "temperature_2m",
+                    "feels_like_c": "apparent_temperature",
+                    "weather_code": "weather_code",
+                    "cloud_cover_percent": "cloud_cover",
+                    "uv_index": "uv_index",
+                    "rain_probability": "precipitation_probability",
+                    "is_day": "is_day",
+                }.items()
+            },
+        }
+        for index, timestamp in enumerate(hourly.get("time", []))
+    ]
+    result["days"] = [
+        {
+            "date": timestamp,
+            **{
+                field: daily.get(source, [])[index]
+                if index < len(daily.get(source, []))
+                else None
+                for field, source in {
+                    "high_c": "temperature_2m_max",
+                    "low_c": "temperature_2m_min",
+                    "weather_code": "weather_code",
+                    "sunrise": "sunrise",
+                    "sunset": "sunset",
+                    "uv_max": "uv_index_max",
+                    "rain_probability": "precipitation_probability_max",
+                }.items()
+            },
+        }
+        for index, timestamp in enumerate(daily.get("time", []))
+    ]
 
     history = SearchHistory(
         name=location["name"],

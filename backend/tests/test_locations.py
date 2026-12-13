@@ -248,3 +248,57 @@ def test_history_failure_does_not_hide_weather(client, monkeypatch):
     response = client.get("/api/weather?city=Test")
     assert response.status_code == 200
     assert response.json()["status"]["history_recorded"] is False
+
+
+def test_forecast_includes_hourly_and_daily_fields(client, monkeypatch):
+    import httpx
+
+    async def fake_get(self, url, **kwargs):
+        if "geocoding" in url:
+            body = {
+                "results": [{"name": "Ashdod", "latitude": 31.8, "longitude": 34.6}]
+            }
+        else:
+            assert kwargs["params"]["forecast_days"] == 7
+            assert "uv_index" in kwargs["params"]["hourly"]
+            body = {
+                "timezone": "Asia/Jerusalem",
+                "current": {
+                    "time": "2026-12-14T12:00",
+                    "temperature_2m": 20,
+                    "relative_humidity_2m": 50,
+                    "wind_speed_10m": 5,
+                    "weather_code": 2,
+                    "apparent_temperature": 19,
+                    "cloud_cover": 35,
+                    "is_day": 1,
+                },
+                "hourly": {
+                    "time": ["2026-12-14T13:00"],
+                    "temperature_2m": [21],
+                    "weather_code": [2],
+                    "uv_index": [3],
+                    "cloud_cover": [40],
+                    "precipitation_probability": [20],
+                },
+                "daily": {
+                    "time": ["2026-12-14"],
+                    "temperature_2m_max": [22],
+                    "temperature_2m_min": [15],
+                    "sunrise": ["2026-12-14T06:30"],
+                    "sunset": ["2026-12-14T16:40"],
+                    "uv_index_max": [4],
+                },
+            }
+        return httpx.Response(200, request=httpx.Request("GET", url), json=body)
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    response = client.get("/api/weather?city=Ashdod")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["location"]["timezone"] == "Asia/Jerusalem"
+    assert data["current"]["feels_like_c"] == 19
+    assert data["hourly"][0]["uv_index"] == 3
+    assert data["hourly"][0]["rain_probability"] == 20
+    assert data["days"][0]["sunrise"].endswith("06:30")
+    assert data["days"][0]["uv_max"] == 4

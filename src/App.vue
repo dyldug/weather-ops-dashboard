@@ -1,299 +1,574 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import WeatherGlyph from './components/WeatherGlyph.vue'
+import { advice, condition, round } from './weather'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
-let searchController
-let searchSequence = 0
-
+const API = import.meta.env.VITE_API_BASE_URL ?? ''
+const designs = [
+  {
+    id: 'studio',
+    name: '01 / The studio',
+    note: 'Soft lavender, open space, a little play.',
+  },
+  {
+    id: 'fieldnotes',
+    name: '02 / Field notes',
+    note: 'A weather journal, with a tactile twist.',
+  },
+  {
+    id: 'observatory',
+    name: '03 / Observatory',
+    note: 'A quieter instrument panel after dark.',
+  },
+]
+const draft = ref(new URLSearchParams(location.search).get('draft') || 'studio')
+if (!designs.some((d) => d.id === draft.value)) draft.value = 'studio'
 const query = ref('Ashdod')
 const weather = ref(null)
-const errorMessage = ref('')
-const isLoading = ref(false)
-const savedLocations = ref([])
-const locationsError = ref('')
-const locationsLoading = ref(false)
-const locationsBusy = ref(false)
-const alreadySaved = computed(
+const loading = ref(false)
+const error = ref('')
+const favoritesError = ref('')
+const favorites = ref([])
+const busy = ref(false)
+const view = ref('hours')
+const selectedDay = ref('')
+const now = ref(new Date())
+const pins = ref(null)
+let timer
+let controller
+let sequence = 0
+
+const clock = computed(() =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: weather.value?.location.timezone || 'UTC',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).format(now.value),
+)
+const localDate = computed(() =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: weather.value?.location.timezone || 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(now.value),
+)
+const activeDay = computed(
+  () =>
+    weather.value?.days?.find((d) => d.date === selectedDay.value) ||
+    weather.value?.days?.[0],
+)
+const hours = computed(() => {
+  const all = weather.value?.hourly || []
+  return selectedDay.value
+    ? all.filter((h) => h.time.startsWith(selectedDay.value))
+    : all.filter((h) => h.time >= weather.value.current.local_time).slice(0, 24)
+})
+const tips = computed(() =>
+  advice(
+    weather.value?.current.feels_like_c ?? weather.value?.current.temperature_c,
+    activeDay.value?.rain_probability,
+    activeDay.value?.uv_max,
+  ),
+)
+const saved = computed(
   () =>
     weather.value &&
-    savedLocations.value.some(
-      (location) =>
-        location.latitude === weather.value.location.latitude &&
-        location.longitude === weather.value.location.longitude,
+    favorites.value.some(
+      (p) =>
+        p.latitude === weather.value.location.latitude &&
+        p.longitude === weather.value.location.longitude,
     ),
 )
+const high = computed(
+  () => activeDay.value?.high_c ?? weather.value?.today.temperature_high_c,
+)
+const low = computed(
+  () => activeDay.value?.low_c ?? weather.value?.today.temperature_low_c,
+)
 
-function weatherCondition(code) {
-  const conditions = {
-    0: 'Clear sky',
-    1: 'Mainly clear',
-    2: 'Partly cloudy',
-    3: 'Overcast',
-    45: 'Fog',
-    48: 'Rime fog',
-    51: 'Light drizzle',
-    53: 'Moderate drizzle',
-    55: 'Heavy drizzle',
-    61: 'Slight rain',
-    63: 'Moderate rain',
-    65: 'Heavy rain',
-    71: 'Slight snow',
-    73: 'Moderate snow',
-    75: 'Heavy snow',
-    80: 'Rain showers',
-    81: 'Moderate rain showers',
-    82: 'Violent rain showers',
-    95: 'Thunderstorm',
-  }
-
-  return conditions[code] ?? 'Unknown conditions'
+function chooseDraft(id) {
+  draft.value = id
+  const url = new URL(location.href)
+  url.searchParams.set('draft', id)
+  history.replaceState(null, '', url)
 }
-
-async function searchWeather(savedLocation = null) {
-  const city = query.value.trim()
-
+async function jsonRequest(path, options = {}) {
+  const response = await fetch(`${API}${path}`, options)
+  const data =
+    response.status === 204 ? null : await response.json().catch(() => null)
+  if (!response.ok)
+    throw new Error(
+      typeof data?.detail === 'string'
+        ? data.detail
+        : 'The service could not complete that request. Please retry.',
+    )
+  if (data === null && response.status !== 204)
+    throw new Error(
+      'The service returned an unreadable response. Please retry.',
+    )
+  return data
+}
+async function search(pin = null) {
+  const city = (pin?.name || query.value).trim()
   if (!city) {
-    errorMessage.value = 'Enter a city before checking the weather.'
+    error.value = 'Give us a city to look up.'
     return
   }
-
-  searchController?.abort()
-  const sequence = ++searchSequence
-  const controller = new AbortController()
-  searchController = controller
-  const timeout = setTimeout(() => controller.abort(), 30000)
-  errorMessage.value = ''
-  isLoading.value = true
-
+  controller?.abort()
+  controller = new AbortController()
+  const signal = controller.signal
+  const id = ++sequence
+  const deadline = setTimeout(
+    () => controller?.signal === signal && controller.abort(),
+    30000,
+  )
+  loading.value = true
+  error.value = ''
   try {
     const params = new URLSearchParams({ city })
-    if (savedLocation?.id) params.set('location_id', savedLocation.id)
-    const response = await fetch(`${API_BASE_URL}/api/weather?${params}`, {
-      signal: controller.signal,
-    })
-    const data = await response.json().catch(() => {
-      throw new Error(
-        'The weather service returned an invalid response. Please retry.',
-      )
-    })
-
-    if (!response.ok) {
-      throw new Error(data.detail || 'Unable to load weather data.')
-    }
-
-    if (sequence === searchSequence) weather.value = data
-  } catch (error) {
-    if (sequence === searchSequence)
-      errorMessage.value =
-        error.name === 'AbortError'
-          ? 'The weather request timed out. Please retry.'
-          : error.message
+    if (pin?.id) params.set('location_id', pin.id)
+    const result = await jsonRequest(`/api/weather?${params}`, { signal })
+    if (id !== sequence) return
+    weather.value = result
+    query.value = result.location.name
+    selectedDay.value = ''
+  } catch (e) {
+    if (id === sequence)
+      error.value =
+        e.name === 'AbortError'
+          ? 'That took too long. Your last forecast is still here. Try again?'
+          : e.message
   } finally {
-    clearTimeout(timeout)
-    if (sequence === searchSequence) isLoading.value = false
+    clearTimeout(deadline)
+    if (id === sequence) loading.value = false
   }
 }
-
-async function locationsRequest(path = '', options = {}) {
-  const response = await fetch(`${API_BASE_URL}/api/locations${path}`, options)
-  if (!response.ok) {
-    const body = await response.json().catch(() => null)
-    throw new Error(
-      typeof body?.detail === 'string'
-        ? body.detail
-        : 'Saved location request failed.',
-    )
-  }
-  return response.status === 204 ? null : response.json()
-}
-
-async function loadSavedLocations() {
-  locationsLoading.value = true
-  locationsError.value = ''
+async function loadFavorites() {
   try {
-    savedLocations.value = await locationsRequest()
-  } catch (error) {
-    locationsError.value = error.message
-  } finally {
-    locationsLoading.value = false
+    favorites.value = await jsonRequest('/api/locations')
+    favoritesError.value = ''
+  } catch (e) {
+    favoritesError.value = e.message
   }
 }
-
-async function saveLocation() {
-  if (!weather.value || locationsBusy.value) return
-  locationsBusy.value = true
-  locationsError.value = ''
+async function save() {
+  if (!weather.value || busy.value || saved.value) return
+  busy.value = true
+  favoritesError.value = ''
   try {
     const { name, country, latitude, longitude } = weather.value.location
-    const saved = await locationsRequest('', {
+    await jsonRequest('/api/locations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, country, latitude, longitude }),
     })
-    savedLocations.value.push(saved)
-  } catch (error) {
-    locationsError.value = error.message
+    await loadFavorites()
+    await nextTick()
+    pins.value?.scrollTo({ left: pins.value.scrollWidth, behavior: 'smooth' })
+  } catch (e) {
+    favoritesError.value = e.message
+    if (e.message.includes('already saved')) await loadFavorites()
   } finally {
-    locationsBusy.value = false
+    busy.value = false
   }
 }
-
-async function removeLocation(id) {
-  locationsBusy.value = true
-  locationsError.value = ''
+async function remove(pin) {
+  if (busy.value) return
+  busy.value = true
+  favoritesError.value = ''
   try {
-    await locationsRequest(`/${id}`, { method: 'DELETE' })
-    savedLocations.value = savedLocations.value.filter(
-      (location) => location.id !== id,
-    )
-  } catch (error) {
-    locationsError.value = error.message
+    await jsonRequest(`/api/locations/${pin.id}`, { method: 'DELETE' })
+    favorites.value = favorites.value.filter((p) => p.id !== pin.id)
+  } catch (e) {
+    favoritesError.value = e.message
   } finally {
-    locationsBusy.value = false
+    busy.value = false
   }
 }
-
-function selectLocation(location) {
-  query.value = location.name
-  searchWeather(location)
+function selectDay(day) {
+  selectedDay.value = day.date
+  view.value = 'hours'
 }
-
+function shiftPins(direction) {
+  pins.value?.scrollBy({ left: direction * 270, behavior: 'smooth' })
+}
+function dayLabel(date) {
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`))
+}
+function solar(time) {
+  return time?.slice(11, 16) || 'Unavailable'
+}
+function sunMarker(hour) {
+  const d = weather.value?.days?.find((item) => hour.time.startsWith(item.date))
+  if (d?.sunrise?.slice(0, 13) === hour.time.slice(0, 13))
+    return `Sunrise ${solar(d.sunrise)}`
+  if (d?.sunset?.slice(0, 13) === hour.time.slice(0, 13))
+    return `Sunset ${solar(d.sunset)}`
+  return hour.is_day === 0 ? 'Night' : 'Daylight'
+}
 onMounted(() => {
-  searchWeather()
-  loadSavedLocations()
+  search()
+  loadFavorites()
+  timer = setInterval(() => {
+    now.value = new Date()
+  }, 1000)
+})
+onUnmounted(() => {
+  clearInterval(timer)
+  controller?.abort()
 })
 </script>
 
 <template>
-  <main class="dashboard">
-    <header class="page-header">
-      <p class="eyebrow">Weather Ops Dashboard</p>
-      <h1>Local weather overview</h1>
-      <p class="subtitle">
-        Vue frontend connected to a FastAPI weather service.
-      </p>
-    </header>
-
-    <form class="city-search" @submit.prevent="searchWeather()">
-      <label for="city">Search for a city</label>
-
-      <div class="search-row">
-        <input
-          id="city"
-          v-model="query"
-          type="text"
-          placeholder="For example: Ashdod"
-          :disabled="isLoading"
-        />
-        <button type="submit" :disabled="isLoading">
-          {{ isLoading ? 'Loading…' : 'Check weather' }}
-        </button>
-      </div>
-
-      <p v-if="errorMessage" class="form-error" role="alert">
-        {{ errorMessage }}
-      </p>
-
-      <p v-if="isLoading" class="loading-message" role="status">
-        Loading weather for {{ query }}…
-      </p>
-    </form>
-
-    <p v-if="weather?.status?.stale" role="status">
-      Provider unavailable. Showing a recent cached forecast.
-    </p>
-    <section v-if="weather" class="weather-card" aria-live="polite">
-      <p class="city">
-        {{ weather.location.name }}
-        <span v-if="weather.location.country">
-          , {{ weather.location.country }}
-        </span>
-      </p>
-
-      <p class="temperature">
-        {{ Math.round(weather.current.temperature_c) }}°C
-      </p>
-
-      <p class="condition">
-        {{ weatherCondition(weather.current.weather_code) }}
-      </p>
-
+  <div class="app-shell" :data-draft="draft">
+    <a class="skip-link" href="#weather">Skip to weather</a>
+    <div class="draft-switch" aria-label="Design draft comparison">
+      <span class="mono">THREE LITTLE DIRECTIONS</span>
       <button
-        class="save-location"
-        type="button"
-        @click="saveLocation"
-        :disabled="
-          isLoading || locationsLoading || locationsBusy || alreadySaved
-        "
+        v-for="design in designs"
+        :key="design.id"
+        :aria-pressed="draft === design.id"
+        @click="chooseDraft(design.id)"
       >
-        {{ alreadySaved ? 'Location saved' : 'Save location' }}
+        {{ design.name }}
       </button>
-
-      <dl class="weather-details">
-        <div>
-          <dt>Humidity</dt>
-          <dd>{{ weather.current.humidity_percent }}%</dd>
+    </div>
+    <div class="wrap">
+      <header class="site-header">
+        <a class="wordmark" href="#"
+          >weather<span>/</span>ops<span class="cursor">_</span></a
+        >
+        <span class="header-note mono">A SMALL WINDOW INTO THE WORLD</span>
+        <span class="edition mono"
+          >FORECAST / FIELD GUIDE <span aria-hidden="true">✳</span></span
+        >
+      </header>
+      <main id="weather">
+        <section class="intro">
+          <div>
+            <p class="eyebrow mono">LOOK UP. HEAD OUT.</p>
+            <h1>
+              Whatever the sky<br />has <em>in mind.</em
+              ><span class="title-star" aria-hidden="true">✳</span>
+            </h1>
+            <p class="intro-note">
+              A forecast, a little foresight, and fewer “should’ve brought a
+              jacket” moments.
+            </p>
+          </div>
+          <form class="search-box" @submit.prevent="search()">
+            <label class="mono" for="city">WHERE ARE WE HEADING?</label>
+            <div class="search-input">
+              <span aria-hidden="true">⌕</span
+              ><input
+                id="city"
+                v-model="query"
+                placeholder="Explore a city"
+                autocomplete="off"
+                maxlength="100"
+              /><button class="search-submit" type="submit" :disabled="loading">
+                {{ loading ? 'Looking…' : 'Let’s look ↗' }}
+              </button>
+            </div>
+            <p class="tiny">City names work best. Forecasts by Open-Meteo.</p>
+          </form>
+        </section>
+        <p v-if="error" class="notice error" role="alert">
+          {{ error }}
+          <button @click="search()" :disabled="loading">Retry</button>
+        </p>
+        <p v-if="loading" class="notice" role="status">
+          Looking at the skies{{
+            weather
+              ? '. Your previous forecast stays visible while we check.'
+              : '…'
+          }}
+        </p>
+        <p v-if="weather?.status?.stale" class="notice" role="status">
+          A recent forecast, while the provider catches its breath. Data may be
+          up to 15 minutes old.
+        </p>
+        <section class="pins-section" aria-labelledby="pins-heading">
+          <div class="section-top">
+            <h2 id="pins-heading" class="mono">
+              YOUR LITTLE CORNERS OF THE WORLD
+            </h2>
+            <div>
+              <button
+                class="round-button"
+                aria-label="Scroll pinned cities left"
+                @click="shiftPins(-1)"
+              >
+                ←</button
+              ><button
+                class="round-button"
+                aria-label="Scroll pinned cities right"
+                @click="shiftPins(1)"
+              >
+                →
+              </button>
+            </div>
+          </div>
+          <p v-if="favoritesError" class="notice error" role="alert">
+            {{ favoritesError }}
+            <button @click="loadFavorites">Reload pins</button>
+          </p>
+          <div ref="pins" class="pins-track">
+            <article
+              v-for="pin in favorites"
+              :key="pin.id"
+              class="pin"
+              :class="{
+                active:
+                  weather?.location.latitude === pin.latitude &&
+                  weather?.location.longitude === pin.longitude,
+              }"
+            >
+              <button
+                class="pin-select"
+                @click="search(pin)"
+                :disabled="loading"
+              >
+                <span aria-hidden="true">⌖</span
+                ><span
+                  ><strong>{{ pin.name }}</strong
+                  ><small>{{ pin.country || 'Saved location' }}</small></span
+                ><span aria-hidden="true">↗</span>
+              </button>
+              <button
+                class="pin-remove"
+                :aria-label="`Unpin ${pin.name}`"
+                :disabled="busy"
+                @click="remove(pin)"
+              >
+                ×
+              </button>
+            </article>
+            <p v-if="!favorites.length" class="pin-empty">
+              A favorite place belongs here. Search, then pin it.
+            </p>
+          </div>
+          <p class="tiny">
+            Swipe to explore your pins. Shared favorites for this demo.
+          </p>
+        </section>
+        <template v-if="weather">
+          <section class="weather-layout" :aria-busy="loading">
+            <article class="current-card">
+              <div class="card-bar">
+                <span class="mono">THE SKY, RIGHT NOW</span
+                ><button
+                  class="pin-action"
+                  :disabled="busy || saved || loading"
+                  @click="save"
+                >
+                  {{ saved ? '✓ Pinned' : '+ Pin this city' }}
+                </button>
+              </div>
+              <div class="place-row">
+                <div>
+                  <h2>{{ weather.location.name }}<span>.</span></h2>
+                  <p>
+                    {{ weather.location.country }}
+                    <span class="tiny">/ {{ weather.location.timezone }}</span>
+                  </p>
+                </div>
+                <div class="local-clock">
+                  <time>{{ clock }}</time><span>{{ localDate }}</span
+                  ><small>City-local clock</small>
+                </div>
+              </div>
+              <div class="temperature-row">
+                <div>
+                  <span class="temperature"
+                    >{{ round(weather.current.temperature_c)
+                    }}<sup>°</sup></span
+                  >
+                  <p class="condition">
+                    {{ condition(weather.current.weather_code) }}
+                  </p>
+                  <p class="tiny">
+                    Feels like {{ round(weather.current.feels_like_c) }}°C ·
+                    forecast observed {{ solar(weather.current.local_time) }}
+                  </p>
+                </div>
+                <WeatherGlyph
+                  :code="weather.current.weather_code"
+                  :night="weather.current.is_day === 0"
+                />
+              </div>
+              <dl class="current-details">
+                <div>
+                  <dt>HIGH / LOW</dt>
+                  <dd>
+                    {{ round(weather.today.temperature_high_c) }}° /
+                    {{ round(weather.today.temperature_low_c) }}°
+                  </dd>
+                </div>
+                <div>
+                  <dt>WIND</dt>
+                  <dd>
+                    {{ round(weather.current.wind_speed_kmh) }}
+                    <small>km/h</small>
+                  </dd>
+                </div>
+                <div>
+                  <dt>HUMIDITY</dt>
+                  <dd>
+                    {{ round(weather.current.humidity_percent)
+                    }}<small>%</small>
+                  </dd>
+                </div>
+                <div>
+                  <dt>CLOUD COVER</dt>
+                  <dd>
+                    {{ round(weather.current.cloud_cover_percent)
+                    }}<small>%</small>
+                  </dd>
+                </div>
+              </dl>
+            </article>
+            <aside class="field-guide">
+              <p class="mono">
+                A NOTE BEFORE YOU GO <span aria-hidden="true">↗</span>
+              </p>
+              <h2>Dress for the<br /><em>plot twist.</em></h2>
+              <div class="tip">
+                <span aria-hidden="true">♧</span>
+                <p>{{ tips.clothes }}</p>
+              </div>
+              <div class="tip">
+                <span aria-hidden="true">☂</span>
+                <p>{{ tips.umbrella }}</p>
+              </div>
+              <div class="tip">
+                <span aria-hidden="true">☼</span>
+                <p>{{ tips.sun }}</p>
+              </div>
+              <p class="tiny">
+                Simple suggestions using current feels-like temperature and
+                {{ selectedDay ? 'the selected day’s' : 'today’s' }} rain / UV
+                forecast. Use your own judgment.
+              </p>
+            </aside>
+          </section>
+          <section class="forecast-section">
+            <div class="section-top forecast-title">
+              <div>
+                <p class="mono">A LITTLE FURTHER AHEAD</p>
+                <h2>Make room for <em>the weather.</em></h2>
+              </div>
+              <div class="view-tabs" aria-label="Forecast view">
+                <button
+                  :aria-pressed="view === 'hours'"
+                  @click="view = 'hours'"
+                >
+                  Hourly / 24h</button
+                ><button :aria-pressed="view === 'week'" @click="view = 'week'">
+                  Next 7 days
+                </button>
+              </div>
+            </div>
+            <template v-if="view === 'week'"
+              ><div class="week-grid">
+                <button
+                  v-for="day in weather.days"
+                  :key="day.date"
+                  class="day-card"
+                  @click="selectDay(day)"
+                >
+                  <span class="mono">{{
+                    dayLabel(day.date)
+                  }}</span><WeatherGlyph :code="day.weather_code ?? 0" /><strong
+                    >{{ round(day.high_c) }}°
+                    <span>{{ round(day.low_c) }}°</span></strong
+                  ><small>{{ condition(day.weather_code) }}</small
+                  ><span class="day-extra"
+                    >☂ {{ day.rain_probability ?? '—' }}% · UV
+                    {{ day.uv_max ?? '—' }}</span
+                  >
+                </button>
+              </div>
+              <p class="tiny">
+                Select a day for its hourly forecast and sun times.
+              </p></template
+            >
+            <template v-else
+              ><div class="hour-header">
+                <span class="mono"
+                  >{{ selectedDay ? dayLabel(selectedDay) : 'NEXT 24 HOURS' }} /
+                  CITY-LOCAL TIME</span
+                ><button
+                  v-if="selectedDay"
+                  class="text-button"
+                  @click="selectedDay = ''"
+                >
+                  Back to next 24 hours ↗
+                </button>
+              </div>
+              <div class="hours-track">
+                <article
+                  v-for="hour in hours"
+                  :key="hour.time"
+                  class="hour-card"
+                >
+                  <time>{{ hour.time.slice(11, 16) }}</time><WeatherGlyph
+                    :code="hour.weather_code ?? 0"
+                    :night="hour.is_day === 0"
+                  /><strong>{{ round(hour.temperature_c) }}°</strong
+                  ><span>{{ sunMarker(hour) }}</span
+                  ><small>☂ {{ hour.rain_probability ?? '—' }}%</small
+                  ><small>Cloud {{ hour.cloud_cover_percent ?? '—' }}%</small
+                  ><small>UV {{ hour.uv_index ?? '—' }}</small>
+                </article>
+              </div>
+              <p v-if="!hours.length" class="notice">
+                Hourly data is unavailable for this forecast.
+              </p></template
+            >
+            <div class="sun-strip">
+              <span class="mono"
+                >{{ selectedDay ? dayLabel(selectedDay) : 'TODAY' }} / THE LIGHT
+                REPORT</span
+              ><span
+                >↗ Sunrise
+                <strong>{{ solar(activeDay?.sunrise) }}</strong></span
+              ><span
+                >↘ Sunset <strong>{{ solar(activeDay?.sunset) }}</strong></span
+              ><span
+                >Peak UV <strong>{{ activeDay?.uv_max ?? '—' }}</strong></span
+              ><span
+                >High / low
+                <strong>{{ round(high) }}° / {{ round(low) }}°</strong></span
+              >
+            </div>
+          </section>
+        </template>
+        <div v-else-if="!loading" class="empty-state">
+          <span aria-hidden="true">✳</span>
+          <h2>A whole world of weather.</h2>
+          <p>Pick a city to get started.</p>
         </div>
-        <div>
-          <dt>Wind</dt>
-          <dd>{{ weather.current.wind_speed_kmh }} km/h</dd>
-        </div>
-        <div>
-          <dt>High / Low</dt>
-          <dd>
-            {{ Math.round(weather.today.temperature_high_c) }}° /
-            {{ Math.round(weather.today.temperature_low_c) }}°
-          </dd>
-        </div>
-        <div>
-          <dt>Local time</dt>
-          <dd>{{ weather.current.local_time.replace('T', ' ') }}</dd>
-        </div>
-      </dl>
-    </section>
-
-    <p v-else-if="!isLoading && !errorMessage" class="empty-state">
-      Search for a city to load current weather.
-    </p>
-    <section class="saved-locations" aria-labelledby="saved-heading">
-      <h2 id="saved-heading">Saved locations</h2>
-      <p>Shared favorites, stored in PostgreSQL.</p>
-      <p v-if="locationsError" class="form-error" role="alert">
-        {{ locationsError }}
-      </p>
-      <button
-        v-if="locationsError"
-        type="button"
-        @click="loadSavedLocations"
-        :disabled="locationsLoading || locationsBusy"
-      >
-        Reload locations
-      </button>
-      <p v-if="locationsLoading" role="status">Loading saved locations…</p>
-      <p v-else-if="!locationsError && !savedLocations.length">
-        No saved locations yet.
-      </p>
-      <ul v-if="savedLocations.length" class="locations-list">
-        <li v-for="location in savedLocations" :key="location.id">
-          <button
-            type="button"
-            @click="selectLocation(location)"
-            :disabled="isLoading"
+      </main>
+      <footer>
+        <a class="wordmark" href="#">weather<span>/</span>ops_</a>
+        <p>
+          Built with curiosity. Forecasts by
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer"
+            >Open-Meteo ↗</a
           >
-            {{ location.name
-            }}{{ location.country ? `, ${location.country}` : '' }}
-          </button>
-          <button
-            type="button"
-            class="remove-location"
-            @click="removeLocation(location.id)"
-            :aria-label="`Remove ${location.name}`"
-            :disabled="locationsBusy || locationsLoading"
-          >
-            Remove
-          </button>
-        </li>
-      </ul>
-    </section>
-  </main>
+        </p>
+        <span class="mono">{{
+          designs.find((d) => d.id === draft)?.note
+        }}</span>
+      </footer>
+    </div>
+  </div>
 </template>
