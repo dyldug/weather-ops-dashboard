@@ -1,15 +1,20 @@
+import logging
 from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.locations import resolve_saved_location
 from backend.locations import router as locations_router
 from backend.models import SearchHistory
+from backend.provider import provider_json
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Weather Ops API",
@@ -47,12 +52,13 @@ async def get_weather(
     saved_location: dict[str, Any] | None = Depends(resolve_saved_location),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(6.0, connect=3.0)) as client:
         try:
             if saved_location is not None:
                 location = saved_location
             else:
-                geocoding_response = await client.get(
+                geocoding_data, geocoding_stale = await provider_json(
+                    client,
                     GEOCODING_URL,
                     params={
                         "name": city,
@@ -61,9 +67,7 @@ async def get_weather(
                         "format": "json",
                     },
                 )
-                geocoding_response.raise_for_status()
-
-                locations = geocoding_response.json().get("results", [])
+                locations = geocoding_data.get("results", [])
 
                 if not locations:
                     raise HTTPException(
@@ -73,7 +77,8 @@ async def get_weather(
 
                 location = locations[0]
 
-            forecast_response = await client.get(
+            forecast_data, forecast_stale = await provider_json(
+                client,
                 FORECAST_URL,
                 params={
                     "latitude": location["latitude"],
@@ -89,14 +94,13 @@ async def get_weather(
                     "timezone": "auto",
                 },
             )
-            forecast_response.raise_for_status()
+
         except httpx.HTTPError as error:
             raise HTTPException(
                 status_code=502,
                 detail="Weather provider is unavailable.",
             ) from error
 
-    forecast_data = forecast_response.json()
     current = forecast_data.get("current")
     daily = forecast_data.get("daily")
 
@@ -106,27 +110,32 @@ async def get_weather(
             detail="Weather provider returned no current weather.",
         )
 
-    result = {
-        "location": {
-            "name": location["name"],
-            "country": location.get("country"),
-            "latitude": location["latitude"],
-            "longitude": location["longitude"],
-            "timezone": forecast_data.get("timezone"),
-        },
-        "current": {
-            "local_time": current["time"],
-            "temperature_c": current["temperature_2m"],
-            "humidity_percent": current["relative_humidity_2m"],
-            "wind_speed_kmh": current["wind_speed_10m"],
-            "weather_code": current["weather_code"],
-        },
-        "today": {
-            "date": daily["time"][0],
-            "temperature_high_c": daily["temperature_2m_max"][0],
-            "temperature_low_c": daily["temperature_2m_min"][0],
-        },
-    }
+    try:
+        result = {
+            "location": {
+                "name": location["name"],
+                "country": location.get("country"),
+                "latitude": location["latitude"],
+                "longitude": location["longitude"],
+                "timezone": forecast_data.get("timezone"),
+            },
+            "current": {
+                "local_time": current["time"],
+                "temperature_c": current["temperature_2m"],
+                "humidity_percent": current["relative_humidity_2m"],
+                "wind_speed_kmh": current["wind_speed_10m"],
+                "weather_code": current["weather_code"],
+            },
+            "today": {
+                "date": daily["time"][0],
+                "temperature_high_c": daily["temperature_2m_max"][0],
+                "temperature_low_c": daily["temperature_2m_min"][0],
+            },
+        }
+    except (KeyError, IndexError, TypeError) as error:
+        raise HTTPException(
+            status_code=502, detail="Weather provider returned incomplete data."
+        ) from error
 
     history = SearchHistory(
         name=location["name"],
@@ -134,7 +143,18 @@ async def get_weather(
         latitude=location["latitude"],
         longitude=location["longitude"],
     )
-    db.add(history)
-    db.commit()
+    history_recorded = True
+    try:
+        db.add(history)
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        history_recorded = False
+        logger.warning("search_history_write_failed")
+
+    result["status"] = {
+        "stale": forecast_stale or (saved_location is None and geocoding_stale),
+        "history_recorded": history_recorded,
+    }
 
     return result

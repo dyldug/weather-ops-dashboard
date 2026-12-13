@@ -1,7 +1,9 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
+let searchController
+let searchSequence = 0
 
 const query = ref('Ashdod')
 const weather = ref(null)
@@ -55,24 +57,40 @@ async function searchWeather(savedLocation = null) {
     return
   }
 
+  searchController?.abort()
+  const sequence = ++searchSequence
+  const controller = new AbortController()
+  searchController = controller
+  const timeout = setTimeout(() => controller.abort(), 30000)
   errorMessage.value = ''
   isLoading.value = true
 
   try {
     const params = new URLSearchParams({ city })
     if (savedLocation?.id) params.set('location_id', savedLocation.id)
-    const response = await fetch(`${API_BASE_URL}/api/weather?${params}`)
-    const data = await response.json()
+    const response = await fetch(`${API_BASE_URL}/api/weather?${params}`, {
+      signal: controller.signal,
+    })
+    const data = await response.json().catch(() => {
+      throw new Error(
+        'The weather service returned an invalid response. Please retry.',
+      )
+    })
 
     if (!response.ok) {
       throw new Error(data.detail || 'Unable to load weather data.')
     }
 
-    weather.value = data
+    if (sequence === searchSequence) weather.value = data
   } catch (error) {
-    errorMessage.value = error.message
+    if (sequence === searchSequence)
+      errorMessage.value =
+        error.name === 'AbortError'
+          ? 'The weather request timed out. Please retry.'
+          : error.message
   } finally {
-    isLoading.value = false
+    clearTimeout(timeout)
+    if (sequence === searchSequence) isLoading.value = false
   }
 }
 
@@ -181,6 +199,9 @@ onMounted(() => {
       </p>
     </form>
 
+    <p v-if="weather?.status?.stale" role="status">
+      Provider unavailable. Showing a recent cached forecast.
+    </p>
     <section v-if="weather" class="weather-card" aria-live="polite">
       <p class="city">
         {{ weather.location.name }}

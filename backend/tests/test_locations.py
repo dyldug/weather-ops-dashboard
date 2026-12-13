@@ -213,3 +213,38 @@ def test_failed_lookup_does_not_record_history(
         db_session.scalars(select(SearchHistory.id).order_by(SearchHistory.id))
     )
     assert after == before
+
+
+def test_history_failure_does_not_hide_weather(client, monkeypatch):
+    import httpx
+    from sqlalchemy.exc import SQLAlchemyError
+
+    async def fake_get(self, url, **kwargs):
+        body = (
+            {"results": [{"name": "Test", "latitude": 1, "longitude": 2}]}
+            if "geocoding" in url
+            else {
+                "timezone": "UTC",
+                "current": {
+                    "time": "2026-12-14T12:00",
+                    "temperature_2m": 20,
+                    "relative_humidity_2m": 50,
+                    "weather_code": 0,
+                    "wind_speed_10m": 5,
+                },
+                "daily": {
+                    "time": ["2026-12-14"],
+                    "temperature_2m_max": [22],
+                    "temperature_2m_min": [15],
+                },
+            }
+        )
+        return httpx.Response(200, request=httpx.Request("GET", url), json=body)
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    monkeypatch.setattr(
+        Session, "commit", lambda self: (_ for _ in ()).throw(SQLAlchemyError())
+    )
+    response = client.get("/api/weather?city=Test")
+    assert response.status_code == 200
+    assert response.json()["status"]["history_recorded"] is False
