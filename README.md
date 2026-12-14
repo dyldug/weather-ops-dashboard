@@ -1,6 +1,6 @@
 # Weather Ops Dashboard
 
-**Review snapshot:** this guide describes the combined local demo and reviewed follow-ups. Security, reliability, UI/theme, and documentation changes remain in separate draft PRs until approved and merged. The published main-branch images may not yet contain them.
+A local portfolio project for learning application delivery, Kubernetes, observability, and image vulnerability triage. Deployment to Docker Desktop Kubernetes is explicit; GitHub Actions handles checks, scanning, and image publishing.
 
 A Vue weather dashboard backed by FastAPI, Open-Meteo and PostgreSQL. The project demonstrates building images with GitHub Actions, deploying to local Kubernetes, preserving database data, and observing HTTP traffic with Prometheus and Grafana.
 
@@ -30,7 +30,16 @@ The same dashboard in its two themes, captured from the local demo:
 
 ![Observatory theme showing the hourly forecast and weather guidance](docs/screenshots/observatory.jpg)
 
-The theme control and links to the repository, email, and LinkedIn are at the top. Forecasts are fetched at search time; the city clock updates every second. Favorites are shared across demo users, not private accounts.
+The header’s theme icon cycles Light → Dark → Automatic. It fades between a sun, moon, and combined symbol; hover or keyboard focus reveals the current setting underneath. Repository, email, and LinkedIn links sit alongside it. Forecasts are fetched at search time; the city clock updates every second. Favorites are shared across demo users, not private accounts.
+
+### Short demos
+
+- [Watch favorite-city switching](docs/demos/city-switching.mp4)
+- [Watch Light / Dark / Automatic transitions](docs/demos/theme-modes.mp4)
+
+These are silent recordings of the local application. Theme changes in the clip are triggered manually through the icon; Auto follows the selected city’s sunrise and sunset.
+
+![Seoul seven-day forecast](docs/screenshots/weekly-seoul.jpg)
 
 ## Runtime architecture
 
@@ -89,6 +98,7 @@ python -m alembic check
 RUN_DB_TESTS=1 python -m pytest backend/tests -q
 npm ci
 npm run lint
+npm test
 npm run format:check
 npm run build
 ```
@@ -108,11 +118,11 @@ The metrics library excludes health and metrics probes. `http_requests_total` is
 ## Known limitations
 
 - Local demo, no public hosting, accounts, TLS termination or abuse controls.
-- An intermittent provider lookup failure produced 502 responses. The reliability PR adds retries, explicit stale fallback and diagnostics; historical root cause is not proven.
+- An intermittent provider lookup failure produced 502 responses. Retries, explicit stale fallback and diagnostics improve resilience; the historical root cause is not proven.
 - Shared favorites and history are persisted; Prometheus/Grafana storage is not configured as durable.
 - Pod replacement persistence has been demonstrated; full cluster deletion durability and backup restoration have not.
 - Versioned image tags are preferable for reproducible releases. Latest is retained for the requested local workflow.
-- Security scans are point-in-time evidence, not a guarantee of safety. See the separate security PR for findings and residual Debian risk.
+- Security scans are point-in-time evidence, not a guarantee of safety. See [the initial security triage](docs/security-triage.md) and [the current image gate](docs/security-gate.md) for findings and residual risk.
 
 ## Search reliability and security
 
