@@ -6,18 +6,46 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
-
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [backend, frontend]
+        arch: [amd64, arm64]
+    env:
+      IMAGE: ${{ matrix.image }}
+      ARCH: ${{ matrix.arch }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - name: Download exact scanned image
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: image-${{ matrix.image }}-${{ matrix.arch }}
+          path: scanned
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" |
+            docker login ghcr.io --username "$GHCR_USER" --password-stdin
 
+      - name: Push scanned architecture image without rebuilding
+        run: |
+          docker load -i scanned/image.tar
+          target="ghcr.io/dyldug/weather-ops-$IMAGE:$GITHUB_SHA-$ARCH"
+          docker tag "weather-$IMAGE:candidate" "$target"
+          docker push "$target"
+
+  manifests:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -29,20 +57,11 @@ jobs:
           printf '%s' "$GHCR_TOKEN" |
             docker login ghcr.io --username "$GHCR_USER" --password-stdin
 
-      - name: Build and publish backend
+      - name: Promote scanned images to commit and latest tags
         run: |
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            -f backend/Dockerfile \
-            -t "ghcr.io/dyldug/weather-ops-backend:$GITHUB_SHA" \
-            -t "ghcr.io/dyldug/weather-ops-backend:latest" \
-            --push .
-
-      - name: Build and publish frontend
-        run: |
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            -f Dockerfile.frontend \
-            -t "ghcr.io/dyldug/weather-ops-frontend:$GITHUB_SHA" \
-            -t "ghcr.io/dyldug/weather-ops-frontend:latest" \
-            --push .
+          for image in backend frontend; do
+            target="ghcr.io/dyldug/weather-ops-$image"
+            docker buildx imagetools create \
+              -t "$target:$GITHUB_SHA" -t "$target:latest" \
+              "$target:$GITHUB_SHA-amd64" "$target:$GITHUB_SHA-arm64"
+          done
