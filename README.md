@@ -1,224 +1,133 @@
 # Weather Ops Dashboard
 
-Vue 3 + Vite weather dashboard, FastAPI API, and PostgreSQL persistence.
-Weather comes from Open-Meteo; no weather API key is required.
+A local portfolio project for learning application delivery, Kubernetes, observability, and image vulnerability triage. Deployment to Docker Desktop Kubernetes is explicit; GitHub Actions handles checks, scanning, and image publishing.
 
-## Current stage
+A Vue weather dashboard backed by FastAPI, Open-Meteo and PostgreSQL. The project demonstrates building images with GitHub Actions, deploying to local Kubernetes, preserving database data, and observing HTTP traffic with Prometheus and Grafana.
 
-Saved locations: create, list, remove, and select a city for fresh weather.
-Favorites are shared across visitors; there are no user accounts yet.
-Saved cities use stored coordinates instead of repeating city-name geocoding.
+## What works today
 
-Successful weather lookups are recorded in PostgreSQL, including repeated
-searches, saved-location selections, and the automatic startup lookup.
-History stores resolved names and coordinates independently of favorites,
-so removing a favorite preserves its history. Failed lookups are not recorded.
-There is currently no history API or UI.
+- Current conditions, 24-hour forecasts, selectable seven-day outlook, and city-local clock.
+- Shared favorite creation, selection, deletion, and animated navigation.
+- Studio (light) and Observatory (dark), with a remembered Auto/Light/Dark preference. Auto uses the computer’s current time and the displayed city’s solar schedule: dark thirty minutes before sunset, light at sunrise. System theme is the fallback when solar data is unavailable.
+- Clothing, umbrella, and sun-protection suggestions using temperature, rain probability, and UV thresholds.
+- Search-history recording after successful lookups; no history UI or accounts.
+- Docker Compose for a complete local stack.
+- Kubernetes Deployments, internal Services, a database PVC, Secrets, ConfigMap and HTTP readiness probes.
+- CI linting, formatting, tests, fresh-database migration verification and image builds.
+- GHCR publishing with ARM64/AMD64 variants, commit tags and a mutable latest tag.
+- Trivy compares each architecture with its published baseline, blocks new/worsened or fixable HIGH/CRITICAL findings, and publishes the exact scanned image artifacts. Manual main-branch overrides require a recorded reason.
+- Helm-installed kube-prometheus-stack 96.2.1, backend request metrics, ServiceMonitor and a provisioned three-panel dashboard.
 
-History tests cover repeated successful lookups, persistence after favorite
-deletion, and no history writes for unknown cities or provider failures.
+## Screenshots
 
-## Run with Docker Compose
+The same dashboard in its two themes, captured from the local demo:
 
-Requires Docker Desktop with Docker Compose. Run commands from the repository root.
-Local Python and Node.js installations are not required for this workflow.
+### Studio / light
 
-### First-time setup
+![Studio theme showing a city forecast and favorite cities](docs/screenshots/studio.jpg)
 
-Create the database configuration:
+### Observatory / dark
 
-```sh
-cp .env.db.example .env.db
+![Observatory theme showing the hourly forecast and weather guidance](docs/screenshots/observatory.jpg)
+
+The header’s theme icon cycles Light → Dark → Automatic. It fades between a sun, moon, and combined symbol; hover or keyboard focus reveals the current setting underneath. Repository, email, and LinkedIn links sit alongside it. Forecasts are fetched at search time; the city clock updates every second. Favorites are shared across demo users, not private accounts.
+
+### Short demos
+
+- [Watch favorite-city switching](docs/demos/city-switching.mp4)
+- [Watch Light / Dark / Automatic transitions](docs/demos/theme-modes.mp4)
+
+These are silent recordings of the local application. Theme changes in the clip are triggered manually through the icon; Auto follows the selected city’s sunrise and sunset.
+
+![Seoul seven-day forecast](docs/screenshots/weekly-seoul.jpg)
+
+## Runtime architecture
+
+```mermaid
+flowchart LR
+  Browser -->|localhost:8080 port-forward| Frontend[frontend-service:80 / Nginx]
+  Frontend -->|/api/| Backend[backend-service:8000 / FastAPI]
+  Backend -->|weather and geocoding| Provider[Open-Meteo]
+  Backend -->|favorites and search history| DB[db-service:5432 / PostgreSQL]
+  DB --> PVC[postgres-data PVC]
+  Prometheus -->|ServiceMonitor /metrics| Backend
+  Grafana -->|PromQL| Prometheus
 ```
 
-Set a private database password in `.env.db`. If this file already exists,
-keep it instead of overwriting it. Never commit credentials.
+The browser uses one origin. Database credentials never belong in VITE variables. The frontend is static after build; changing nginx.conf requires a new frontend image. Kubernetes Service names and Nginx upstreams must agree. Compose provides backend-service as a network alias.
 
-Build the application images, start PostgreSQL, and apply migrations:
+## Delivery architecture
+
+```mermaid
+flowchart LR
+  Push --> Checks[Python lint + tests + migrations / Vue lint + build / container builds]
+  Checks --> Scan[Trivy candidate vs published baseline / both architectures]
+  Scan -->|policy passes or recorded manual override| Publish[Reusable publish.yaml / exact scanned artifacts]
+  Publish --> GHCR[Frontend + backend images / commit and latest tags]
+  GHCR -->|explicit apply or restart| Local[Docker Desktop Kubernetes]
+```
+
+There is no automatic deployment from GitHub-hosted runners to the laptop. Only main publishes; branch checks build and scan without promoting images. Publishing an image does not replace an existing Pod. Latest with Always checks the registry on container startup; rollout restart is explicit.
+
+## Quick start with Compose
+
+Requires Docker Desktop and Docker Compose. From the repository root, copy `.env.db.example` to `.env.db` only if it does not already exist. Set private credentials locally. Never commit that file.
 
 ```sh
 docker compose config --quiet
-docker compose build
+docker compose build --pull
 docker compose up -d db
 docker compose run --rm backend python -m alembic upgrade head
 docker compose up -d
 docker compose ps
 ```
 
-The database should be healthy and all three services should be running.
+Dashboard: http://localhost:8080. Backend health: http://localhost:8001/health. API docs: http://localhost:8001/docs. Use `docker compose stop` to stop without deleting data. **Do not use `docker compose down -v`.**
 
-- Dashboard: http://localhost:8080
-- Backend health: http://localhost:8001/health
-- API documentation: http://localhost:8001/docs
+## Kubernetes and monitoring
 
-### Architecture and configuration
+See [operations-draft.md](docs/operations-draft.md) for ordered setup, Secret handling, migrations, dashboard provisioning and troubleshooting.
 
-Nginx serves the built Vue application and forwards `/api/` requests to
-`backend:8000`. FastAPI connects to PostgreSQL at `db:5432` through the
-Compose network and obtains weather data from Open-Meteo.
-
-The backend receives database credentials from `.env.db` at runtime.
-Compose overrides the database host and port with `db` and `5432`.
-
-The frontend image builds with an empty `VITE_API_BASE_URL`, so the browser
-uses the same address for the frontend and API. Frontend configuration is
-embedded during the image build; `.env.local` is not used by this image.
-
-PostgreSQL data persists in the `postgres_data` named volume.
-Container restarts preserve saved locations and search history.
-Changing credentials in `.env.db` does not update an existing database's
-users or passwords.
-
-### Daily operation
-
-Start the existing stack:
+## Checks
 
 ```sh
-docker compose up -d
-```
-
-After pulling or editing application code, rebuild the images, apply any
-new migrations, and recreate the application containers:
-
-```sh
-docker compose build
-docker compose run --rm backend python -m alembic upgrade head
-docker compose up -d
-```
-
-Inspect status and recent logs:
-
-```sh
-docker compose ps
-docker compose logs --tail=50 backend frontend db
-```
-
-Stop the stack while preserving database data:
-
-```sh
-docker compose stop
-```
-
-Do not run `docker compose down -v` unless you intend to delete database data.
-
-### Verification
-
-Check the database revision and schema:
-
-```sh
-docker compose run --rm backend python -m alembic current
-docker compose run --rm backend python -m alembic check
-```
-
-Run the backend tests inside a temporary container:
-
-```sh
-docker compose run --rm -e RUN_DB_TESTS=1 backend python -m pytest backend/tests -q
-```
-
-Integration tests roll back test writes; PostgreSQL sequences may still advance.
-
-In the dashboard, search for a city, save it, refresh, select it, and remove it.
-Save another location, restart the stack, and confirm it remains available.
-
-The full stack and persistence after restart have been verified.
-Migration checks passed against the existing database; migration from an
-empty database remains to be verified.
-
-### Troubleshooting
-
-If the dashboard cannot load weather or favorites, check service status and
-backend logs. A successful `/health` response confirms the backend responds,
-but does not verify database or Open-Meteo connectivity.
-
-If a host port is already in use, identify the process using it before
-stopping anything. The stack uses ports 8080, 8001, and 5432.
-
-The backend waits for PostgreSQL to become healthy at startup. Migrations
-are an explicit setup step and do not run automatically.
-
-## Local development without application containers
-
-Run commands from the repository root. Requires Node.js/npm, Python, and Docker Compose.
-
-1. Create local configuration from examples:
-
-   ```sh
-   cp .env.example .env.local
-   cp .env.db.example .env.db
-   ```
-
-   Set a private local password in `.env.db`. Never commit local environment
-   files or put database credentials in frontend `VITE_*` variables.
-   `VITE_API_BASE_URL` is the public API address, normally `http://localhost:8000`.
-   Backend database settings are `POSTGRES_USER`, `POSTGRES_PASSWORD`,
-   `POSTGRES_DB`, and optional `POSTGRES_HOST`/`POSTGRES_PORT`
-   (defaults: `localhost`/`5432`). Existing process variables override `.env.db`.
-
-2. Start PostgreSQL and wait for healthy status:
-
-   ```sh
-   docker compose up -d db
-   docker compose ps db
-   ```
-
-   PostgreSQL 18 stores data under `/var/lib/postgresql/18/docker` inside
-   the `postgres_data` volume mounted at `/var/lib/postgresql`.
-   Do not use `docker compose down -v` unless you intend to delete database data.
-
-3. Install backend dependencies and apply migrations:
-
-   ```sh
-   python3 -m venv backend/.venv
-   backend/.venv/bin/python -m pip install -r backend/requirements.txt
-   backend/.venv/bin/alembic upgrade head
-   backend/.venv/bin/alembic current
-   backend/.venv/bin/alembic check
-   backend/.venv/bin/python -m uvicorn backend.main:app --reload
-   ```
-
-4. In another terminal, start Vue:
-
-   ```sh
-   npm ci
-   npm run dev
-   ```
-
-   Open http://localhost:5173. API documentation: http://localhost:8000/docs.
-
-## Verification
-
-```sh
-backend/.venv/bin/python -m pytest backend/tests -q
-RUN_DB_TESTS=1 backend/.venv/bin/python -m pytest backend/tests -q
+python -m ruff check backend
+python -m ruff format --check backend
+python -m alembic upgrade head
+python -m alembic check
+RUN_DB_TESTS=1 python -m pytest backend/tests -q
+npm ci
+npm run lint
+npm test
+npm run format:check
 npm run build
-git diff --check
 ```
 
-The first test command skips PostgreSQL integration tests. The second requires
-running PostgreSQL with migrations applied. Integration tests use an outer
-transaction that rolls back their writes, even when endpoints commit.
-PostgreSQL sequences can still advance during testing.
-Tests cover saved-location lifecycle, duplicate handling, validation, CORS,
-and fetching saved weather by coordinates without contacting Open-Meteo.
+Use a disposable migrated PostgreSQL instance for integration tests. Endpoint commits are isolated with transaction/savepoint fixtures. Sequence values may advance. Mocked provider tests don't demonstrate internet availability. CI verifies migrations against an empty database.
 
-Manual UI check: save a city, refresh to verify persistence, select it to load
-weather, then remove it. Check that errors are visible when the API is unavailable.
+## API and observability
 
-## API
+- GET /health: process response, not database/provider readiness.
+- GET /metrics: Prometheus format, accessible through the backend Service.
+- GET /api/weather?city=Ashdod: geocoding, current conditions, hourly and daily forecasts.
+- GET /api/weather?city=Ashdod&location_id=1: stored-coordinate lookup.
+- GET/POST /api/locations and DELETE /api/locations/{id}: shared favorites.
 
-- `GET /health`: process liveness.
-- `GET /api/weather?city=Ashdod`: city search and current weather.
-- `GET /api/weather?city=Ashdod&location_id=1`: weather at stored coordinates.
-- `GET /api/locations`: list shared favorites.
-- `POST /api/locations`: save name, optional country, latitude, longitude.
-- `DELETE /api/locations/{id}`: remove a favorite.
+The metrics library excludes health and metrics probes. `http_requests_total` is a process-lifetime counter. `increase(...[5m])` estimates recent traffic and accounts for resets. Request duration sum divided by count gives average backend time, not browser rendering time. Zero server errors alone does not prove the service is healthy; check `up` too.
 
-Migrations in `backend/migrations/versions/` version the database schema.
-Review autogenerated migrations before applying them. Migrations are not backups.
+## Known limitations
 
-## Remaining stages
+- Local demo, no public hosting, accounts, TLS termination or abuse controls.
+- An intermittent provider lookup failure produced 502 responses. Retries, explicit stale fallback and diagnostics improve resilience; the historical root cause is not proven.
+- Shared favorites and history are persisted; Prometheus/Grafana storage is not configured as durable.
+- Pod replacement persistence has been demonstrated; full cluster deletion durability and backup restoration have not.
+- Versioned image tags are preferable for reproducible releases. Latest is retained for the requested local workflow.
+- Security scans are point-in-time evidence, not a guarantee of safety. See [the initial security triage](docs/security-triage.md) and [the current image gate](docs/security-gate.md) for findings and residual risk.
 
-Fresh-database migration verification; linting and security scans;
-GitHub Actions CI; Kubernetes deployment; logs and Prometheus/Grafana;
-automated delivery and portfolio documentation.
+## Search reliability and security
+
+Provider calls retry transient failures once. Successful responses are cached for sixty seconds per backend process. During provider failure, cached responses under fifteen minutes old can be returned with an explicit stale notice. A failed history write rolls back without discarding an otherwise usable forecast. The frontend cancels superseded searches and preserves the previous forecast on failure. These improvements do not prove the original intermittent 502 cause or guarantee internet availability.
+
+The security gate compares both images using the same Trivy database for each pair. Existing unfixed HIGH/CRITICAL findings remain visible. A lower total alone is not proof of safety. Scan errors and missing baselines block publication and cannot be bypassed by the vulnerability override. A Git push cannot be blocked by Actions; required checks must be configured in repository branch protection to prevent merging failed changes. See [security-gate.md](docs/security-gate.md).
+
+Grafana and Kubernetes screenshots can be added after the final combined release is deployed; the images above document the local application preview. Never include credentials or environment files in captures.
