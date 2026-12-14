@@ -1049,3 +1049,35 @@ footer > .mono {
 .city-stage:has(.city-previous-leave-active) {
   overflow: hidden;
 }
+
+.theme-description {
+  color: var(--muted);
+  font-size: 11px;
+}
+.contact-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  font-size: 12px;
+}
+.contact-links a {
+  text-decoration: none;
+}
+.contact-links a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  .theme-description {
+    width: 100%;
+    text-align: center;
+  }
+  .site-header {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 22px;
+  }
+  .contact-links {
+    gap: 12px;
+  }
+}

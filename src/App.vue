@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import WeatherGlyph from './components/WeatherGlyph.vue'
 import GuideIcon from './components/GuideIcon.vue'
 import { advice, condition, hourlyCondition, round } from './weather'
+import { automaticTheme } from './theme'
 
 const API = import.meta.env.VITE_API_BASE_URL ?? ''
 const designs = [
@@ -17,8 +18,34 @@ const designs = [
     note: 'A quieter instrument panel after dark.',
   },
 ]
-const draft = ref(new URLSearchParams(location.search).get('draft') || 'studio')
-if (!designs.some((d) => d.id === draft.value)) draft.value = 'studio'
+const themeOptions = [
+  { id: 'auto', name: 'Auto' },
+  { id: 'light', name: 'Light' },
+  { id: 'dark', name: 'Dark' },
+]
+function initialTheme() {
+  const params = new URLSearchParams(location.search)
+  const linked =
+    params.get('theme') ||
+    { studio: 'light', observatory: 'dark' }[params.get('draft')]
+  let stored
+  try {
+    stored = localStorage.getItem('weather-ops-theme')
+  } catch {
+    /* Storage may be disabled. */
+  }
+  const preference = linked || stored
+  return themeOptions.some((item) => item.id === preference)
+    ? preference
+    : 'auto'
+}
+const theme = ref(initialTheme())
+const colorPreference = window.matchMedia('(prefers-color-scheme: dark)')
+const systemDark = ref(colorPreference.matches)
+function updateSystemTheme(event) {
+  systemDark.value = event.matches
+}
+
 const query = ref('Ashdod')
 const weather = ref(null)
 const loading = ref(false)
@@ -34,6 +61,20 @@ const slideDirection = ref(1)
 let timer
 let controller
 let sequence = 0
+
+const resolvedTheme = computed(() =>
+  theme.value === 'auto'
+    ? automaticTheme(now.value, weather.value, systemDark.value)
+    : theme.value,
+)
+const draft = computed(() =>
+  resolvedTheme.value === 'dark' ? 'observatory' : 'studio',
+)
+const themeDescription = computed(() =>
+  theme.value === 'auto'
+    ? `Auto · ${weather.value?.location.name || 'system preference'} · dark 30 minutes before sunset`
+    : `${theme.value === 'dark' ? 'Observatory' : 'Studio'} · manual mode`,
+)
 
 const clock = computed(() =>
   new Intl.DateTimeFormat('en-GB', {
@@ -85,10 +126,16 @@ const low = computed(
   () => activeDay.value?.low_c ?? weather.value?.today.temperature_low_c,
 )
 
-function chooseDraft(id) {
-  draft.value = id
+function chooseTheme(id) {
+  theme.value = id
+  try {
+    localStorage.setItem('weather-ops-theme', id)
+  } catch {
+    /* Keep the control usable without storage. */
+  }
   const url = new URL(location.href)
-  url.searchParams.set('draft', id)
+  url.searchParams.delete('draft')
+  url.searchParams.delete('theme')
   history.replaceState(null, '', url)
 }
 async function jsonRequest(path, options = {}) {
@@ -233,6 +280,7 @@ function sunMarker(hour) {
   return ''
 }
 onMounted(() => {
+  colorPreference.addEventListener('change', updateSystemTheme)
   search()
   loadFavorites()
   timer = setInterval(() => {
@@ -240,6 +288,7 @@ onMounted(() => {
   }, 1000)
 })
 onUnmounted(() => {
+  colorPreference.removeEventListener('change', updateSystemTheme)
   clearInterval(timer)
   controller?.abort()
 })
@@ -248,23 +297,38 @@ onUnmounted(() => {
 <template>
   <div class="app-shell" :data-draft="draft">
     <a class="skip-link" href="#weather">Skip to weather</a>
-    <div class="draft-switch" aria-label="Design draft comparison">
+    <div class="draft-switch" role="group" aria-label="Color theme">
       <span class="mono">ONE STUDIO, TWO MOODS</span>
       <button
-        v-for="design in designs"
-        :key="design.id"
-        :aria-pressed="draft === design.id"
-        @click="chooseDraft(design.id)"
+        v-for="option in themeOptions"
+        :key="option.id"
+        :aria-pressed="theme === option.id"
+        @click="chooseTheme(option.id)"
       >
-        {{ design.name }}
+        {{ option.name }}
       </button>
+      <small class="theme-description">{{ themeDescription }}</small>
     </div>
     <div class="wrap">
       <header class="site-header">
         <a class="wordmark" href="#"
           >weather<span>/</span>ops<span class="cursor">_</span></a
         >
-        <span class="header-note mono">A SMALL WINDOW INTO THE WORLD</span>
+        <nav class="contact-links" aria-label="Project and contact links">
+          <a
+            href="https://github.com/dyldug/weather-ops-dashboard"
+            target="_blank"
+            rel="noreferrer"
+            >GitHub ↗</a
+          >
+          <a href="mailto:Dylan.dugadko@gmail.com">Email ↗</a>
+          <a
+            href="https://www.linkedin.com/in/dylan-dugadko"
+            target="_blank"
+            rel="noreferrer"
+            >LinkedIn ↗</a
+          >
+        </nav>
         <span class="edition mono"
           >FORECAST / FIELD GUIDE <span aria-hidden="true">✳</span></span
         >
