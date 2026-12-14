@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import WeatherGlyph from './components/WeatherGlyph.vue'
 import GuideIcon from './components/GuideIcon.vue'
+import ThemeToggle from './components/ThemeToggle.vue'
 import { advice, condition, hourlyCondition, round } from './weather'
 import { automaticTheme } from './theme'
 
@@ -70,11 +71,6 @@ const resolvedTheme = computed(() =>
 const draft = computed(() =>
   resolvedTheme.value === 'dark' ? 'observatory' : 'studio',
 )
-const themeDescription = computed(() =>
-  theme.value === 'auto'
-    ? `Auto · ${weather.value?.location.name || 'system preference'} · dark 30 minutes before sunset`
-    : `${theme.value === 'dark' ? 'Observatory' : 'Studio'} · manual mode`,
-)
 
 const clock = computed(() =>
   new Intl.DateTimeFormat('en-GB', {
@@ -126,6 +122,10 @@ const low = computed(
   () => activeDay.value?.low_c ?? weather.value?.today.temperature_low_c,
 )
 
+function cycleTheme() {
+  const order = ['light', 'dark', 'auto']
+  chooseTheme(order[(order.indexOf(theme.value) + 1) % order.length])
+}
 function chooseTheme(id) {
   theme.value = id
   try {
@@ -297,18 +297,6 @@ onUnmounted(() => {
 <template>
   <div class="app-shell" :data-draft="draft">
     <a class="skip-link" href="#weather">Skip to weather</a>
-    <div class="draft-switch" role="group" aria-label="Color theme">
-      <span class="mono">ONE STUDIO, TWO MOODS</span>
-      <button
-        v-for="option in themeOptions"
-        :key="option.id"
-        :aria-pressed="theme === option.id"
-        @click="chooseTheme(option.id)"
-      >
-        {{ option.name }}
-      </button>
-      <small class="theme-description">{{ themeDescription }}</small>
-    </div>
     <div class="wrap">
       <header class="site-header">
         <a class="wordmark" href="#"
@@ -329,9 +317,16 @@ onUnmounted(() => {
             >LinkedIn ↗</a
           >
         </nav>
-        <span class="edition mono"
-          >FORECAST / FIELD GUIDE <span aria-hidden="true">✳</span></span
-        >
+        <div class="header-actions">
+          <span class="edition mono"
+            >FORECAST / FIELD GUIDE <span aria-hidden="true">✳</span></span
+          >
+          <ThemeToggle
+            :mode="theme"
+            :resolved="resolvedTheme"
+            @cycle="cycleTheme"
+          />
+        </div>
       </header>
       <main id="weather">
         <section class="intro">
