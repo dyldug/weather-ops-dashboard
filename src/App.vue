@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import WeatherGlyph from './components/WeatherGlyph.vue'
 import GuideIcon from './components/GuideIcon.vue'
-import { advice, condition, round } from './weather'
+import { advice, condition, hourlyCondition, round } from './weather'
 
 const API = import.meta.env.VITE_API_BASE_URL ?? ''
 const designs = [
@@ -230,7 +230,7 @@ function sunMarker(hour) {
     return `Sunrise ${solar(d.sunrise)}`
   if (d?.sunset?.slice(0, 13) === hour.time.slice(0, 13))
     return `Sunset ${solar(d.sunset)}`
-  return hour.is_day === 0 ? 'Night' : 'Daylight'
+  return ''
 }
 onMounted(() => {
   search()
@@ -557,7 +557,12 @@ onUnmounted(() => {
                     :code="hour.weather_code ?? 0"
                     :night="hour.is_day === 0"
                   /><strong>{{ round(hour.temperature_c) }}°</strong
-                  ><span>{{ sunMarker(hour) }}</span
+                  ><span>{{
+                    hourlyCondition(hour.weather_code, hour.is_day)
+                  }}</span
+                  ><small v-if="sunMarker(hour)" class="sun-event">{{
+                    sunMarker(hour)
+                  }}</small
                   ><small>☂ {{ hour.rain_probability ?? '—' }}%</small
                   ><small>Cloud {{ hour.cloud_cover_percent ?? '—' }}%</small
                   ><small>UV {{ hour.uv_index ?? '—' }}</small>
