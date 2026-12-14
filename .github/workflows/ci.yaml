@@ -2,11 +2,26 @@ name: CI
 
 on:
   push:
+  workflow_dispatch:
+    inputs:
+      security_override:
+        description: Allow vulnerability-policy findings for this main-branch release
+        type: boolean
+        default: false
+      override_reason:
+        description: Required explanation when overriding the vulnerability gate
+        type: string
+        default: ''
   pull_request:
     branches: [main]
 
 permissions:
   contents: read
+
+# Serialize releases so two successful main runs cannot race the latest tag.
+concurrency:
+  group: weather-ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   backend:
@@ -53,10 +68,13 @@ jobs:
         run: python -m pip install -r backend/requirements-dev.txt
 
       - name: Lint Python
-        run: python -m ruff check backend
+        run: python -m ruff check backend scripts
 
       - name: Check Python formatting
-        run: python -m ruff format --check backend
+        run: python -m ruff format --check backend scripts
+
+      - name: Test image gate policy
+        run: python -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Apply migrations to fresh database
         run: python -m alembic upgrade head
@@ -98,23 +116,97 @@ jobs:
 
   publish:
     needs: [backend, frontend, containers]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/publish.yaml
 
   containers:
-    name: Container builds
+    name: Scan ${{ matrix.image }} / ${{ matrix.arch }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [backend, frontend]
+        arch: [amd64, arm64]
+    env:
+      SCANNER: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+      IMAGE: ${{ matrix.image }}
+      ARCH: ${{ matrix.arch }}
+      SECURITY_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.security_override || false }}
+      OVERRIDE_REASON: ${{ inputs.override_reason }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Build backend image
-        run: docker build -f backend/Dockerfile -t weather-ops-backend:ci .
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
 
-      - name: Build frontend image
-        run: docker build -f Dockerfile.frontend -t weather-ops-frontend:ci .
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Validate manual override
+        run: |
+          if [ "$SECURITY_OVERRIDE" = true ] && [ -z "${OVERRIDE_REASON//[[:space:]]/}" ]; then
+            echo 'A manual override requires a non-empty reason.' >&2
+            exit 1
+          fi
+
+      - name: Build and export candidate and published baseline
+        run: |
+          dockerfile=backend/Dockerfile
+          if [ "$IMAGE" = frontend ]; then dockerfile=Dockerfile.frontend; fi
+          mkdir -p reports
+          docker buildx build --pull --load --platform "linux/$ARCH" \
+            -f "$dockerfile" -t "weather-$IMAGE:candidate" .
+          # Pull failure is an infrastructure error, never an empty baseline.
+          docker pull --platform "linux/$ARCH" "ghcr.io/dyldug/weather-ops-$IMAGE:latest"
+          docker image inspect "ghcr.io/dyldug/weather-ops-$IMAGE:latest" \
+            --format '{{json .RepoDigests}}' > reports/baseline-digest.json
+          docker image inspect "weather-$IMAGE:candidate" \
+            --format '{{.Id}}' > reports/candidate-id.txt
+          # Export only the selected architecture. A partially pulled multiarch
+          # index cannot reliably be exported by Docker-backed scanners.
+          docker save --platform "linux/$ARCH" "weather-$IMAGE:candidate" -o "$RUNNER_TEMP/image.tar"
+          docker save --platform "linux/$ARCH" "ghcr.io/dyldug/weather-ops-$IMAGE:latest" -o "$RUNNER_TEMP/baseline.tar"
+
+      - name: Scan both images using one vulnerability database
+        run: |
+          scan() {
+            docker run --rm \
+              -v "$RUNNER_TEMP:/scan-input:ro" \
+              -v "$PWD:/work" -w /work \
+              -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+              "$SCANNER" "$@"
+          }
+          scan image --download-db-only
+          scan image --skip-db-update --scanners vuln \
+            --ignorefile '' --format json --output reports/baseline.json \
+            --input /scan-input/baseline.tar
+          scan image --skip-db-update --scanners vuln \
+            --ignorefile '' --format json --output reports/candidate.json \
+            --input /scan-input/image.tar
+
+      - name: Enforce vulnerability policy
+        run: python3 scripts/image_gate.py reports/baseline.json reports/candidate.json
+
+      - name: Upload scanned image
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: image-${{ matrix.image }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload scan evidence even when blocked
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: scan-${{ matrix.image }}-${{ matrix.arch }}
+          path: reports/
+          retention-days: 14
+          if-no-files-found: warn
