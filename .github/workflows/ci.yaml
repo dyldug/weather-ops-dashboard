@@ -111,6 +111,9 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
+      - name: Test theme scheduling
+        run: npm test
+
       - name: Build frontend
         run: npm run build
 
