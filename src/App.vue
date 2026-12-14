@@ -318,9 +318,7 @@ onUnmounted(() => {
           >
         </nav>
         <div class="header-actions">
-          <span class="edition mono"
-            >FORECAST / FIELD GUIDE <span aria-hidden="true">✳</span></span
-          >
+          <span class="edition mono">FORECAST / FIELD GUIDE</span>
           <ThemeToggle
             :mode="theme"
             :resolved="resolvedTheme"
