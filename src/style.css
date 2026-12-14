@@ -244,7 +244,7 @@ h2 em {
 }
 .pin {
   display: flex;
-  flex: 0 0 235px;
+  flex: 0 0 180px;
   border: 1px solid var(--line);
   background: var(--surface);
   border-radius: 9px;
@@ -256,17 +256,17 @@ h2 em {
 }
 .pin-select {
   display: flex;
-  gap: 13px;
+  gap: 8px;
   align-items: center;
   flex: 1;
   text-align: left;
   border: 0;
   background: transparent;
-  padding: 14px;
+  padding: 9px 10px;
   min-width: 0;
 }
 .pin-select > span:first-child {
-  font-size: 24px;
+  font-size: 17px;
   color: var(--accent-ink);
 }
 .pin-select strong {
@@ -449,7 +449,7 @@ h2 em {
 }
 .tip {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 14px;
   border-top: 1px solid var(--line);
   padding: 12px 0;
@@ -992,7 +992,7 @@ footer > .mono {
     padding-right: 16px;
   }
   .pin {
-    flex-basis: 225px;
+    flex-basis: 175px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1003,4 +1003,49 @@ footer > .mono {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+.guide-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  color: var(--accent-ink);
+  display: block;
+}
+.pin-select strong {
+  overflow-wrap: anywhere;
+}
+.weather-layout {
+  overflow: hidden;
+}
+.city-next-enter-active,
+.city-next-leave-active,
+.city-previous-enter-active,
+.city-previous-leave-active {
+  transition:
+    transform 0.32s cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 0.25s ease;
+}
+.city-next-enter-from,
+.city-previous-leave-to {
+  transform: translateX(45px);
+  opacity: 0;
+}
+.city-next-leave-to,
+.city-previous-enter-from {
+  transform: translateX(-45px);
+  opacity: 0;
+}
+
+.city-stage {
+  display: grid;
+  min-width: 0;
+  align-items: stretch;
+}
+.city-stage > .current-card {
+  grid-area: 1 / 1;
+}
+.city-stage:has(.city-next-leave-active),
+.city-stage:has(.city-previous-leave-active) {
+  overflow: hidden;
 }

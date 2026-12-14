@@ -16,52 +16,56 @@ const cloudy = computed(() => props.code > 0)
 <template>
   <svg
     class="weather-glyph"
-    viewBox="0 0 120 110"
+    viewBox="-12 -12 144 132"
     fill="none"
     aria-hidden="true"
   >
-    <g
-      v-if="!night"
-      class="sun-rays"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-    >
+    <g :transform="cloudy ? 'translate(-12 -8)' : undefined">
+      <g
+        v-if="!night"
+        class="sun-rays"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <path
+          d="M60 7v9m0 65v9M19 49h9m65 0h9M31 20l6 6m46 46 6 6M89 20l-6 6M37 72l-6 6"
+        />
+        <circle cx="60" cy="49" r="23" fill="currentColor" fill-opacity=".17" />
+      </g>
       <path
-        d="M60 7v9m0 65v9M19 49h9m65 0h9M31 20l6 6m46 46 6 6M89 20l-6 6M37 72l-6 6"
+        v-else
+        d="M72 17a29 29 0 1 0 28 40 29 29 0 0 1-28-40Z"
+        stroke="currentColor"
+        stroke-width="2"
+        fill="currentColor"
+        fill-opacity=".15"
       />
-      <circle cx="60" cy="49" r="23" fill="currentColor" fill-opacity=".17" />
     </g>
-    <path
-      v-else
-      d="M72 17a29 29 0 1 0 28 40 29 29 0 0 1-28-40Z"
-      stroke="currentColor"
-      stroke-width="2"
-      fill="currentColor"
-      fill-opacity=".15"
-    />
-    <path
-      v-if="cloudy"
-      class="cloud"
-      d="M32 75a16 16 0 1 1 4-31 22 22 0 0 1 42-2 17 17 0 1 1 11 33Z"
-      fill="var(--surface)"
-      stroke="currentColor"
-      stroke-width="2"
-    />
-    <g
-      v-if="rainy"
-      class="rain"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-    >
-      <path v-if="snowy" d="M40 88v12m-6-6h12m25-6v12m-6-6h12" />
-      <path v-else d="m43 87-4 10m22-10-4 10m22-10-4 10" />
+    <g transform="translate(10 10)">
+      <path
+        v-if="cloudy"
+        class="cloud"
+        d="M32 75a16 16 0 1 1 4-31 22 22 0 0 1 42-2 17 17 0 1 1 11 33Z"
+        fill="var(--surface)"
+        stroke="currentColor"
+        stroke-width="2"
+      />
+      <g
+        v-if="rainy"
+        class="rain"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <path v-if="snowy" d="M40 88v12m-6-6h12m25-6v12m-6-6h12" />
+        <path v-else d="m43 87-4 10m22-10-4 10m22-10-4 10" />
+      </g>
+      <path
+        v-if="code >= 95"
+        d="m66 61-10 18h10l-7 17 22-25H69l9-10Z"
+        fill="currentColor"
+      />
     </g>
-    <path
-      v-if="code >= 95"
-      d="m66 61-10 18h10l-7 17 22-25H69l9-10Z"
-      fill="currentColor"
-    />
   </svg>
 </template>

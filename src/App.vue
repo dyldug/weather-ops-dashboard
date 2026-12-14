@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import WeatherGlyph from './components/WeatherGlyph.vue'
+import GuideIcon from './components/GuideIcon.vue'
 import { advice, condition, round } from './weather'
 
 const API = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -9,11 +10,6 @@ const designs = [
     id: 'studio',
     name: '01 / The studio',
     note: 'Soft lavender, open space, a little play.',
-  },
-  {
-    id: 'fieldnotes',
-    name: '02 / Field notes',
-    note: 'A weather journal, with a tactile twist.',
   },
   {
     id: 'observatory',
@@ -34,6 +30,7 @@ const view = ref('hours')
 const selectedDay = ref('')
 const now = ref(new Date())
 const pins = ref(null)
+const slideDirection = ref(1)
 let timer
 let controller
 let sequence = 0
@@ -134,6 +131,15 @@ async function search(pin = null) {
     weather.value = result
     query.value = result.location.name
     selectedDay.value = ''
+    await nextTick()
+    const activePin = pins.value?.querySelector('.pin.active')
+    activePin?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
+      block: 'nearest',
+      inline: 'center',
+    })
   } catch (e) {
     if (id === sequence)
       error.value =
@@ -192,7 +198,20 @@ function selectDay(day) {
   view.value = 'hours'
 }
 function shiftPins(direction) {
-  pins.value?.scrollBy({ left: direction * 270, behavior: 'smooth' })
+  if (loading.value || favorites.value.length < 2) return
+  slideDirection.value = direction
+  const index = favorites.value.findIndex(
+    (pin) =>
+      pin.latitude === weather.value?.location.latitude &&
+      pin.longitude === weather.value?.location.longitude,
+  )
+  const next =
+    index < 0
+      ? direction > 0
+        ? 0
+        : favorites.value.length - 1
+      : (index + direction + favorites.value.length) % favorites.value.length
+  search(favorites.value[next])
 }
 function dayLabel(date) {
   return new Intl.DateTimeFormat('en-GB', {
@@ -230,7 +249,7 @@ onUnmounted(() => {
   <div class="app-shell" :data-draft="draft">
     <a class="skip-link" href="#weather">Skip to weather</a>
     <div class="draft-switch" aria-label="Design draft comparison">
-      <span class="mono">THREE LITTLE DIRECTIONS</span>
+      <span class="mono">ONE STUDIO, TWO MOODS</span>
       <button
         v-for="design in designs"
         :key="design.id"
@@ -303,13 +322,15 @@ onUnmounted(() => {
             <div>
               <button
                 class="round-button"
-                aria-label="Scroll pinned cities left"
+                aria-label="Previous favorite city"
+                :disabled="loading || favorites.length < 2"
                 @click="shiftPins(-1)"
               >
                 ←</button
               ><button
                 class="round-button"
-                aria-label="Scroll pinned cities right"
+                aria-label="Next favorite city"
+                :disabled="loading || favorites.length < 2"
                 @click="shiftPins(1)"
               >
                 →
@@ -361,95 +382,108 @@ onUnmounted(() => {
         </section>
         <template v-if="weather">
           <section class="weather-layout" :aria-busy="loading">
-            <article class="current-card">
-              <div class="card-bar">
-                <span class="mono">THE SKY, RIGHT NOW</span
-                ><button
-                  class="pin-action"
-                  :disabled="busy || saved || loading"
-                  @click="save"
+            <div class="city-stage">
+              <Transition
+                :name="slideDirection > 0 ? 'city-next' : 'city-previous'"
+                mode="out-in"
+              >
+                <article
+                  class="current-card"
+                  :key="`${weather.location.latitude},${weather.location.longitude}`"
                 >
-                  {{ saved ? '✓ Pinned' : '+ Pin this city' }}
-                </button>
-              </div>
-              <div class="place-row">
-                <div>
-                  <h2>{{ weather.location.name }}<span>.</span></h2>
-                  <p>
-                    {{ weather.location.country }}
-                    <span class="tiny">/ {{ weather.location.timezone }}</span>
-                  </p>
-                </div>
-                <div class="local-clock">
-                  <time>{{ clock }}</time><span>{{ localDate }}</span
-                  ><small>City-local clock</small>
-                </div>
-              </div>
-              <div class="temperature-row">
-                <div>
-                  <span class="temperature"
-                    >{{ round(weather.current.temperature_c)
-                    }}<sup>°</sup></span
-                  >
-                  <p class="condition">
-                    {{ condition(weather.current.weather_code) }}
-                  </p>
-                  <p class="tiny">
-                    Feels like {{ round(weather.current.feels_like_c) }}°C ·
-                    forecast observed {{ solar(weather.current.local_time) }}
-                  </p>
-                </div>
-                <WeatherGlyph
-                  :code="weather.current.weather_code"
-                  :night="weather.current.is_day === 0"
-                />
-              </div>
-              <dl class="current-details">
-                <div>
-                  <dt>HIGH / LOW</dt>
-                  <dd>
-                    {{ round(weather.today.temperature_high_c) }}° /
-                    {{ round(weather.today.temperature_low_c) }}°
-                  </dd>
-                </div>
-                <div>
-                  <dt>WIND</dt>
-                  <dd>
-                    {{ round(weather.current.wind_speed_kmh) }}
-                    <small>km/h</small>
-                  </dd>
-                </div>
-                <div>
-                  <dt>HUMIDITY</dt>
-                  <dd>
-                    {{ round(weather.current.humidity_percent)
-                    }}<small>%</small>
-                  </dd>
-                </div>
-                <div>
-                  <dt>CLOUD COVER</dt>
-                  <dd>
-                    {{ round(weather.current.cloud_cover_percent)
-                    }}<small>%</small>
-                  </dd>
-                </div>
-              </dl>
-            </article>
+                  <div class="card-bar">
+                    <span class="mono">THE SKY, RIGHT NOW</span
+                    ><button
+                      class="pin-action"
+                      :disabled="busy || saved || loading"
+                      @click="save"
+                    >
+                      {{ saved ? '✓ Pinned' : '+ Pin this city' }}
+                    </button>
+                  </div>
+                  <div class="place-row">
+                    <div>
+                      <h2>{{ weather.location.name }}<span>.</span></h2>
+                      <p>
+                        {{ weather.location.country }}
+                        <span class="tiny"
+                          >/ {{ weather.location.timezone }}</span
+                        >
+                      </p>
+                    </div>
+                    <div class="local-clock">
+                      <time>{{ clock }}</time><span>{{ localDate }}</span
+                      ><small>City-local clock</small>
+                    </div>
+                  </div>
+                  <div class="temperature-row">
+                    <div>
+                      <span class="temperature"
+                        >{{ round(weather.current.temperature_c)
+                        }}<sup>°</sup></span
+                      >
+                      <p class="condition">
+                        {{ condition(weather.current.weather_code) }}
+                      </p>
+                      <p class="tiny">
+                        Feels like {{ round(weather.current.feels_like_c) }}°C ·
+                        forecast observed
+                        {{ solar(weather.current.local_time) }}
+                      </p>
+                    </div>
+                    <WeatherGlyph
+                      :code="weather.current.weather_code"
+                      :night="weather.current.is_day === 0"
+                    />
+                  </div>
+                  <dl class="current-details">
+                    <div>
+                      <dt>HIGH / LOW</dt>
+                      <dd>
+                        {{ round(weather.today.temperature_high_c) }}° /
+                        {{ round(weather.today.temperature_low_c) }}°
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>WIND</dt>
+                      <dd>
+                        {{ round(weather.current.wind_speed_kmh) }}
+                        <small>km/h</small>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>HUMIDITY</dt>
+                      <dd>
+                        {{ round(weather.current.humidity_percent)
+                        }}<small>%</small>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>CLOUD COVER</dt>
+                      <dd>
+                        {{ round(weather.current.cloud_cover_percent)
+                        }}<small>%</small>
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              </Transition>
+            </div>
             <aside class="field-guide">
               <p class="mono">
                 A NOTE BEFORE YOU GO <span aria-hidden="true">↗</span>
               </p>
               <h2>Dress for the<br /><em>plot twist.</em></h2>
               <div class="tip">
-                <span aria-hidden="true">♧</span>
+                <GuideIcon name="clothes" />
                 <p>{{ tips.clothes }}</p>
               </div>
               <div class="tip">
-                <span aria-hidden="true">☂</span>
+                <GuideIcon name="umbrella" />
                 <p>{{ tips.umbrella }}</p>
               </div>
               <div class="tip">
-                <span aria-hidden="true">☼</span>
+                <GuideIcon name="sun" />
                 <p>{{ tips.sun }}</p>
               </div>
               <p class="tiny">
