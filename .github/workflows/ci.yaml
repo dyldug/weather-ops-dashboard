@@ -155,7 +155,7 @@ jobs:
             exit 1
           fi
 
-      - name: Build candidate and resolve published baseline
+      - name: Build and export candidate and published baseline
         run: |
           dockerfile=backend/Dockerfile
           if [ "$IMAGE" = frontend ]; then dockerfile=Dockerfile.frontend; fi
@@ -168,29 +168,30 @@ jobs:
             --format '{{json .RepoDigests}}' > reports/baseline-digest.json
           docker image inspect "weather-$IMAGE:candidate" \
             --format '{{.Id}}' > reports/candidate-id.txt
+          # Export only the selected architecture. A partially pulled multiarch
+          # index cannot reliably be exported by Docker-backed scanners.
+          docker save --platform "linux/$ARCH" "weather-$IMAGE:candidate" -o "$RUNNER_TEMP/image.tar"
+          docker save --platform "linux/$ARCH" "ghcr.io/dyldug/weather-ops-$IMAGE:latest" -o "$RUNNER_TEMP/baseline.tar"
 
       - name: Scan both images using one vulnerability database
         run: |
           scan() {
             docker run --rm \
-              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$RUNNER_TEMP:/scan-input:ro" \
               -v "$PWD:/work" -w /work \
               -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
               "$SCANNER" "$@"
           }
           scan image --download-db-only
-          scan image --skip-db-update --image-src docker --scanners vuln \
+          scan image --skip-db-update --scanners vuln \
             --ignorefile '' --format json --output reports/baseline.json \
-            "ghcr.io/dyldug/weather-ops-$IMAGE:latest"
-          scan image --skip-db-update --image-src docker --scanners vuln \
+            --input /scan-input/baseline.tar
+          scan image --skip-db-update --scanners vuln \
             --ignorefile '' --format json --output reports/candidate.json \
-            "weather-$IMAGE:candidate"
+            --input /scan-input/image.tar
 
       - name: Enforce vulnerability policy
         run: python3 scripts/image_gate.py reports/baseline.json reports/candidate.json
-
-      - name: Save the exact scanned candidate for publishing
-        run: docker save "weather-$IMAGE:candidate" -o "$RUNNER_TEMP/image.tar"
 
       - name: Upload scanned image
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
