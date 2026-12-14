@@ -4,7 +4,7 @@ CI builds and scans backend and frontend images for both AMD64 and ARM64. Each c
 
 The gate blocks new or severity-increased HIGH/CRITICAL findings and any candidate HIGH/CRITICAL finding with an available fix. Existing unfixed findings remain visible in full JSON reports; they are not suppressed. Lower total finding counts alone do not prove safety. MEDIUM/LOW/UNKNOWN findings are reported but do not block this initial policy. Results apply to known vulnerabilities, not all possible security risks.
 
-Only the exact scanned images are uploaded as temporary workflow artifacts and then published: there is no post-scan rebuild. Commit and latest multiarchitecture tags are promoted only after all four candidates, backend tests/migrations, and frontend checks pass. Updating latest does not update existing Kubernetes Pods.
+Each selected architecture is exported to a Docker archive before scanning, avoiding partially pulled multiarchitecture-index export errors. The scanner reads these archives without Docker-socket access. Only the exact scanned images are uploaded as temporary workflow artifacts and then published: there is no post-scan rebuild. Commit and latest multiarchitecture tags are promoted only after all four candidates, backend tests/migrations, and frontend checks pass. Updating latest does not update existing Kubernetes Pods.
 
 A failed build, scan, database download, baseline pull, or invalid report fails closed. The existing public GHCR latest images are required as baselines; an unavailable baseline is not treated as clean. Reports include baseline digest and candidate image ID. Image artifacts expire after one day; reports after fourteen days.
 
